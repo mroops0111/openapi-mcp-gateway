@@ -24,9 +24,9 @@ Five things set it apart from a server generated once from a spec.
 
 - **One Gateway for Many APIs**: one YAML file serves several OpenAPI specs, each at its own MCP endpoint with its own auth.
 - **Per-User OAuth**: users sign in to the API through the gateway, or bring a token from your identity provider for the gateway to exchange.
-- **Fine-Grained Access Control**: scopes assigned per operation decide which tools each client can list and call.
-- **Tool Shaping**: rename operations, hide or fix parameters, and rewrite requests and responses with JSONata.
-- **Dynamic Exposure**: an API with 1,000+ operations is served as three tools that search, describe and call them.
+- **Fine-Grained Access Control**: control reaches both the user and the model. Scopes assigned per operation decide which tools each client can list and call, and hidden, pinned and enum-limited parameters decide which values the model can send. The gateway enforces both before a request leaves it, whatever a prompt asks.
+- **Context Efficiency**: filters, resources, tool shaping and dynamic exposure keep tool definitions and results from crowding the model's context. An API with 1,000+ operations is served as three tools that search, describe and call them, which on Claude Haiku passed every benchmark run on 8% of the input tokens of one tool per operation.
+- **Tool Shaping**: rename operations, rewrite descriptions, and reshape requests and responses with JSONata, without forking the spec.
 
 ## Architecture
 
