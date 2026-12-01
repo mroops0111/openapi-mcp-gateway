@@ -36,7 +36,6 @@ jobs:
               sys.exit(f'::error::Tag v{tag} does not match: ' + ', '.join(wrong))
           PY
 
-      # A PEP 440 pre-release or dev release becomes no one's latest: no GitHub latest release, no docs site.
       - id: kind
         run: |
           if [[ "${GITHUB_REF_NAME#v}" =~ (a|b|rc|dev)[0-9]*$ ]]; then
@@ -128,7 +127,6 @@ jobs:
 
   docs:
     name: Docs
-    # After PyPI, so the site never describes a version pip cannot install, and never for a pre-release.
     needs: [build, publish-pypi]
     if: needs.build.outputs.prerelease == 'false'
     permissions:
