@@ -147,16 +147,17 @@ jobs:
 
   docs:
     name: Docs
+    # Last, so the site changes only once a final release has fully published.
     needs: [build, github-release]
     if: needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

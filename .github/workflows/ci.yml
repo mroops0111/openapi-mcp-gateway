@@ -116,8 +116,9 @@ jobs:
 
   build:
     name: Build
-    runs-on: ubuntu-latest
+    # Builds both packages as the release does, and the docs site in strict mode, so a broken link fails a pull request.
     needs: [lint, typecheck, test]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
