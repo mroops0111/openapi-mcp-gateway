@@ -56,10 +56,9 @@ jobs:
 
   smoke:
     name: Smoke (External Deps)
+    # Clones the live FastAPI repo and downloads the spec of every example in examples/, without calling the APIs.
+    # It depends on the network, so a failure often means a third-party URL is down rather than a regression.
     runs-on: ubuntu-latest
-    # Clones the live FastAPI repo and downloads the spec of every example in examples/,
-    # without calling any of the APIs. Network-dependent — failures here often mean a third-party URL
-    # is down, not a real regression. Investigate before assuming a bug.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -70,9 +69,9 @@ jobs:
 
   e2e:
     name: End-to-End (Keycloak)
-    runs-on: ubuntu-latest
     # Starts Keycloak in Docker through testcontainers and signs MCP SDK clients in at it,
     # since only a real identity provider shows how its tokens, scopes and exchanges behave.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -83,9 +82,9 @@ jobs:
 
   search-ranking-benchmark:
     name: Search Ranking Benchmark
-    runs-on: ubuntu-latest
     # Checks the committed data, ranks its queries through search_operations, and fails below the gate scores.
     # It calls no model. The pinned specs download once and are cached by their checksums.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -100,9 +99,9 @@ jobs:
 
   tool-calling-benchmark:
     name: Tool Calling Benchmark
-    runs-on: ubuntu-latest
     # Proves every tool calling benchmark task passes with its solution and every hand-written variant reaches it.
     # It calls no model, so it needs no API key. The pinned specs download once and are cached by their checksums.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -123,11 +122,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv build --all-packages
-
-  docs:
-    name: Docs
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
       - run: uvx --with markdown-callouts==0.4.0 zensical==0.1.3 build --strict --clean
