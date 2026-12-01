@@ -1,5 +1,5 @@
 ---
-description: Mount OpenAPI specs as MCP servers from one YAML file, with fine-grained access control over who may call each operation and what the model may send, and dynamic exposure for context efficiency.
+description: Mount any OpenAPI (Swagger) spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context.
 ---
 # openapi-mcp-gateway
 

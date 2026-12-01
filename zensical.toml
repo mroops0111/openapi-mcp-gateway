@@ -1,6 +1,6 @@
 [project]
 site_name = "openapi-mcp-gateway"
-site_description = "Mount any OpenAPI spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context."
+site_description = "Mount any OpenAPI (Swagger) spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context."
 site_url = "https://mroops0111.github.io/openapi-mcp-gateway/"
 repo_url = "https://github.com/mroops0111/openapi-mcp-gateway"
 repo_name = "mroops0111/openapi-mcp-gateway"
