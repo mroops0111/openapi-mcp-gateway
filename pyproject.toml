@@ -1,7 +1,7 @@
 [project]
 name = "openapi-mcp-gateway"
 version = "1.0.0"
-description = "Mount any OpenAPI (Swagger) spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context."
+description = "Mount any OpenAPI spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context."
 authors = [
     {name = "Yun-Tai Yang"},
 ]
