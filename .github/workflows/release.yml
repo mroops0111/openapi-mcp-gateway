@@ -9,6 +9,7 @@ permissions:
   contents: read
 
 jobs:
+  # Builds both packages once, and every later job ships those same files.
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -16,7 +17,6 @@ jobs:
       prerelease: ${{ steps.kind.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
-
       # The gateway and its eval release together at one version, each requiring the other at exactly that version.
       - name: Verify tag matches both packages' versions
         run: |
@@ -35,8 +35,7 @@ jobs:
           if wrong:
               sys.exit(f'::error::Tag v{tag} does not match: ' + ', '.join(wrong))
           PY
-
-      # A PEP 440 pre-release or dev release becomes no one's latest: no GitHub latest release, no docs site.
+      # A PEP 440 pre-release or dev release is never marked latest and never updates the docs site.
       - id: kind
         run: |
           if [[ "${GITHUB_REF_NAME#v}" =~ (a|b|rc|dev)[0-9]*$ ]]; then
@@ -44,18 +43,16 @@ jobs:
           else
             echo prerelease=false >> "$GITHUB_OUTPUT"
           fi
-
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-
       - run: uv build --all-packages
-
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
 
+  # Publishes both packages to PyPI through trusted publishing, with build provenance attached.
   publish-pypi:
     name: Publish
     needs: build
@@ -72,16 +69,14 @@ jobs:
         with:
           name: dist
           path: dist/
-
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: 'dist/*'
-
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  # Runs after PyPI, so `latest` never names a version pip cannot install.
   publish-image:
     name: Publish Image
-    # After PyPI, so `latest` never names a version pip cannot install.
     needs: publish-pypi
     runs-on: ubuntu-latest
     permissions:
@@ -89,23 +84,18 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-
       # The image installs the same wheel that went to PyPI.
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
-
       - uses: docker/setup-qemu-action@v3
-
       - uses: docker/setup-buildx-action@v3
-
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - id: meta
         uses: docker/metadata-action@v5
         with:
@@ -115,7 +105,6 @@ jobs:
           tags: |
             type=pep440,pattern={{version}}
             type=pep440,pattern={{major}}.{{minor}}
-
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -126,32 +115,19 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  docs:
-    name: Docs
-    # After PyPI, so the site never describes a version pip cannot install, and never for a pre-release.
-    needs: [build, publish-pypi]
-    if: needs.build.outputs.prerelease == 'false'
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/docs.yml
-
+  # Waits for the image too, so a release never announces an image that failed to publish.
   github-release:
     name: GitHub Release
-    # Waits for the image too, so a release never announces an image that failed to publish.
     needs: [build, publish-pypi, publish-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
-
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -166,3 +142,28 @@ jobs:
             --generate-notes \
             "${flags[@]}" \
             dist/*
+
+  # Runs after the GitHub release, so the site changes only once a final release has fully published.
+  docs:
+    name: Docs
+    needs: [build, github-release]
+    if: needs.build.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uvx --with markdown-callouts==0.4.0 zensical==0.1.3 build --strict --clean
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

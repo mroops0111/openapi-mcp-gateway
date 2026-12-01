@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # Fails on a ruff lint finding or on code that ruff format would change.
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
@@ -25,6 +26,7 @@ jobs:
       - run: uv run ruff check src/ tests/ eval/
       - run: uv run ruff format --check src/ tests/ eval/
 
+  # Fails on any basedpyright error in the gateway, the eval package or their tests.
   typecheck:
     name: Type Check
     runs-on: ubuntu-latest
@@ -36,6 +38,7 @@ jobs:
       - run: uv sync --all-packages --extra dev --extra redis
       - run: uv run basedpyright src/ tests/ eval/src/ eval/tests/
 
+  # Runs the unit and integration tests of both packages on every supported Python version.
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -54,12 +57,11 @@ jobs:
       - run: uv run pytest tests/ -v --tb=short --cov
       - run: uv run pytest eval/tests/ -v --tb=short
 
+  # Clones the live FastAPI repo and downloads the spec of every example in examples/, without calling the APIs.
+  # It depends on the network, so a failure often means a third-party URL is down rather than a regression.
   smoke:
     name: Smoke (External Deps)
     runs-on: ubuntu-latest
-    # Clones the live FastAPI repo and downloads the spec of every example in examples/,
-    # without calling any of the APIs. Network-dependent — failures here often mean a third-party URL
-    # is down, not a real regression. Investigate before assuming a bug.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -68,11 +70,11 @@ jobs:
       - run: uv sync --all-packages --extra dev --extra redis
       - run: uv run pytest -m smoke -v --tb=short
 
+  # Starts Keycloak in Docker through testcontainers and signs MCP SDK clients in at it,
+  # since only a real identity provider shows how its tokens, scopes and exchanges behave.
   e2e:
     name: End-to-End (Keycloak)
     runs-on: ubuntu-latest
-    # Starts Keycloak in Docker through testcontainers and signs MCP SDK clients in at it,
-    # since only a real identity provider shows how its tokens, scopes and exchanges behave.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -81,11 +83,11 @@ jobs:
       - run: uv sync --all-packages --extra dev --extra redis
       - run: uv run pytest -m e2e -v --tb=short
 
+  # Checks the committed data, ranks its queries through search_operations, and fails below the gate scores.
+  # It calls no model. The pinned specs download once and are cached by their checksums.
   search-ranking-benchmark:
     name: Search Ranking Benchmark
     runs-on: ubuntu-latest
-    # Checks the committed data, ranks its queries through search_operations, and fails below the gate scores.
-    # It calls no model. The pinned specs download once and are cached by their checksums.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -98,11 +100,11 @@ jobs:
       - run: uv sync --all-packages --extra dev --extra redis
       - run: uv run omgw benchmark search-ranking check
 
+  # Proves every tool calling benchmark task passes with its solution and every hand-written variant reaches it.
+  # It calls no model, so it needs no API key. The pinned specs download once and are cached by their checksums.
   tool-calling-benchmark:
     name: Tool Calling Benchmark
     runs-on: ubuntu-latest
-    # Proves every tool calling benchmark task passes with its solution and every hand-written variant reaches it.
-    # It calls no model, so it needs no API key. The pinned specs download once and are cached by their checksums.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -115,11 +117,15 @@ jobs:
       - run: uv sync --all-packages --extra dev --extra redis
       - run: uv run omgw benchmark tool-calling check
 
+  # Builds both packages as the release does, and the docs site in strict mode, so a broken link fails a pull request.
   build:
     name: Build
-    runs-on: ubuntu-latest
     needs: [lint, typecheck, test]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv build
+        with:
+          enable-cache: true
+      - run: uv build --all-packages
+      - run: uvx --with markdown-callouts==0.4.0 zensical==0.1.3 build --strict --clean
