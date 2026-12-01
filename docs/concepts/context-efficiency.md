@@ -7,7 +7,7 @@ This page explains how the gateway keeps tool definitions and tool results from 
 
 ## Context Cost
 
-A client loads every tool's name, description and input schema into the model's context when it connects. For an API with hundreds of operations, such as GitHub's 1,000+, that fills the context window before the model does anything. Each result then adds its whole response body.
+Most OpenAPI-to-MCP tools serve one tool per operation, and a client loads every tool's name, description and input schema into the model's context when it connects. For an API with hundreds of operations, such as GitHub's 1,000+, that fills the context window before the model does anything. Each result then adds its whole response body. On the tool calling benchmark, the levers below cut that cost by more than 85%, as [Measured Effect](#measured-effect) shows.
 
 ## Levers
 
@@ -36,7 +36,7 @@ Operation scopes also leave out of the tool list what a client may not hold, as 
 
 ## Measured Effect
 
-The tool calling benchmark measures two of these levers. On Claude Haiku only, dynamic exposure completed every run on 8% of the input tokens of one tool per operation, and the generated configs, which keep only the operations their stated use needs, used over 85% fewer, as [Tool Calling on Claude Haiku](../evaluation.md#tool-calling-on-claude-haiku) shows with its limits.
+The tool calling benchmark, currently run on Claude Haiku, measures two of these levers. Dynamic exposure completed every run on 8% of the input tokens of one tool per operation, and the generated configs, which keep only the operations their stated use needs, used over 85% fewer, as [Tool Calling on Claude Haiku](../evaluation.md#tool-calling-on-claude-haiku) shows with its limits.
 
 ## Out of Scope
 

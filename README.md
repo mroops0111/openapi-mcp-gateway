@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
 </p>
 
-Mount any OpenAPI (Swagger) spec as a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server from one YAML file, with no code to write. Per-user OAuth and per-operation scopes give fine-grained access control, and tool shaping and dynamic exposure give context efficiency on large APIs. One process runs several APIs, each with its own endpoint and auth.
+Mount any OpenAPI (Swagger) spec as a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server from one YAML file, with no code to write. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context. One process runs several APIs, each with its own endpoint and auth.
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, one command serves PokéAPI:
 
@@ -20,13 +20,12 @@ Then connect any MCP client, such as Claude Code, Cursor or VS Code, to `http://
 
 ## Highlights
 
-Five things set it apart from a server generated once from a spec.
+Most OpenAPI-to-MCP tools turn every operation into a tool. The gateway also decides what the model sees, what it may send and who may call it.
 
+- **Context Efficiency**: dynamic exposure serves an API of any size as three tools that search, describe and call its operations, instead of one tool per operation loaded into the model's context.
+- **Deterministic Guardrails**: pinned, hidden and enum-limited parameters bound which resources the model can reach, enforced by the gateway rather than the prompt.
+- **Fine-Grained Access Control**: per-user OAuth and per-operation scopes decide which tools each client can list and call.
 - **One Gateway for Many APIs**: one YAML file serves several OpenAPI specs, each at its own MCP endpoint with its own auth.
-- **Per-User OAuth**: users sign in to the API through the gateway, or bring a token from your identity provider for the gateway to exchange.
-- **Fine-Grained Access Control**: scopes assigned per operation decide which tools each client can list and call.
-- **Tool Shaping**: rename operations, hide or fix parameters, and rewrite requests and responses with JSONata.
-- **Dynamic Exposure**: an API with 1,000+ operations is served as three tools that search, describe and call them.
 
 ## Architecture
 
@@ -36,13 +35,7 @@ Each tool call is authorized, shaped and sent upstream, and its response is resh
 
 ## Documentation
 
-See the [documentation](https://mroops0111.github.io/openapi-mcp-gateway/) for the full guides, concepts and reference.
-
-- [Getting Started](https://mroops0111.github.io/openapi-mcp-gateway/getting-started/) covers installation, a connected client and a config file
-- [Guides](https://mroops0111.github.io/openapi-mcp-gateway/guides/authoring-with-ai/) covers AI authoring, exposure, tool shaping, authorization, scopes, identity providers, deployment and Python
-- [Concepts](https://mroops0111.github.io/openapi-mcp-gateway/concepts/architecture/) covers the request path, security, context efficiency, the scope model, token lifecycles and dynamic exposure
-- [Reference](https://mroops0111.github.io/openapi-mcp-gateway/reference/configuration/) lists every config field and CLI flag
-- [Evaluation](https://mroops0111.github.io/openapi-mcp-gateway/evaluation/) shows how the gateway is measured and what it gains
+See the [documentation](https://mroops0111.github.io/openapi-mcp-gateway/) for the guides, concepts, reference and evaluation.
 
 ## License
 

@@ -56,7 +56,7 @@ The first table gives the share of runs passed by scenario size, and the second 
 | `generated` | 131,462 | $0.20 |
 | `generated-shaped` | **67,078** | **$0.12** |
 
-The baseline's GitHub with Asana runs exceed the context window at their first request and count as zero tokens, so its true token mean is higher. Each finding below holds on Claude Haiku only.
+The baseline's GitHub with Asana runs exceed the context window at their first request and count as zero tokens, so its true token mean is higher. Each finding below comes from Claude Haiku, the model the benchmark currently runs on.
 
 - **Dynamic Exposure**: it passed every run on 8% of the baseline's input tokens.
 - **The Baseline**: it cannot run GitHub with Asana at all. Its tool definitions come to more than a million tokens, past the model's context window.
