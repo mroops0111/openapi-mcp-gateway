@@ -1,9 +1,9 @@
 ---
-description: Mount OpenAPI specs as MCP servers from one YAML file, with per-user OAuth and per-operation scopes for fine-grained access control, and tool shaping and dynamic exposure for context efficiency.
+description: Mount any OpenAPI spec as an MCP server from one YAML file. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context.
 ---
 # openapi-mcp-gateway
 
-Mount any OpenAPI (Swagger) spec as a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server from one YAML file, with no code to write. Per-user OAuth and per-operation scopes give fine-grained access control, and tool shaping and dynamic exposure give context efficiency on large APIs. One process runs several APIs, each with its own endpoint and auth.
+Mount any OpenAPI spec as a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server from one YAML file, with no code to write. Fine-grained access control decides who may call each operation and which values the model may send, and dynamic exposure keeps an API of any size within the model's context. One process runs several APIs, each with its own endpoint and auth.
 
 ```bash
 uvx openapi-mcp-gateway serve \
@@ -39,6 +39,7 @@ Fine-grained access control decides who may call each endpoint, which operations
 
 - **Authorization Modes**: from a fixed API key to per-user sign-in and token exchange with your identity provider.
 - **Scopes per Operation**: each client gets only the operations its scopes open, and can ask for more scopes when a call needs them.
+- **Bounded Arguments**: pinned, hidden and enum-limited parameters bound which resources the model can reach, whatever the prompt asks.
 
 ### Config Authoring
 

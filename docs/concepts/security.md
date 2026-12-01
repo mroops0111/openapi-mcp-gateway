@@ -38,6 +38,16 @@ Two setups are common when an API is put behind MCP. A server holds one API key 
 
 [Scope Model](scope-model.md) states the rules behind the operation and upstream layers.
 
+## Bounded Arguments
+
+The layers decide which operations a caller reaches. Within an operation, the config decides which values the model may send, so a call reaches only the resources the config allows.
+
+- **Pinned**: a hidden parameter with a default goes out with that value on every call, and the model never sees it.
+- **Limited**: an `enum` in `params` narrows a parameter to the values listed, and a call outside them is refused before any request is sent.
+- **Built by `request`**: a JSONata `request` builds the upstream request, so a value it sets never comes from the model.
+
+[Model-Facing Parameters](../guides/tool-shaping.md#model-facing-parameters) and [Request and Response Transforms](../guides/tool-shaping.md#request-and-response-transforms) in the tool shaping guide set these up.
+
 ## Built-In Safeguards
 
 Beneath the four layers, the gateway follows the MCP specification's security rules with no configuration.
@@ -49,7 +59,7 @@ Beneath the four layers, the gateway follows the MCP specification's security ru
 - **Issuer Check**: with `auth.upstream.issuer` set, an upstream response that carries `iss` must name it, which stops an authorization server mix-up, as [Per-User Sign-In](../guides/authorization.md#per-user-sign-in) states.
 - **Browser Protection**: on a loopback bind, `Host` and `Origin` checks stop a web page from reaching a local gateway. The default bind is not loopback, so it accepts any `Host` until `dns_rebinding_protection.allowed_hosts` is set, as [Host and Origin Checks](../guides/deployment.md#host-and-origin-checks) states.
 - **Fail-Closed Config**: an unknown key is refused at startup, and credentials can come from environment variables, as [Values and Validation](../reference/configuration.md#values-and-validation) states.
-- **Model-Proof Limits**: policy, operation scopes and hidden parameters hold whatever a prompt asks, since the gateway applies them before a request leaves it, and the integration and end-to-end tests check them.
+- **Model-Proof Limits**: policy, operation scopes and [bounded arguments](#bounded-arguments) hold whatever a prompt asks, since the gateway applies them before a request leaves it, and the integration and end-to-end tests check them.
 
 ## Out of Scope
 
