@@ -9,11 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  # A tag releases only a commit that passes every CI check.
   ci:
     name: CI
-    # A tag releases only a commit that passes every CI check.
     uses: ./.github/workflows/ci.yml
 
+  # Builds both packages once, and every later job ships those same files.
   build:
     name: Build
     needs: ci
@@ -57,6 +58,7 @@ jobs:
           name: dist
           path: dist/
 
+  # Publishes both packages to PyPI through trusted publishing, with build provenance attached.
   publish-pypi:
     name: Publish
     needs: build
@@ -78,9 +80,9 @@ jobs:
           subject-path: 'dist/*'
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  # After PyPI, so `latest` never names a version pip cannot install.
   publish-image:
     name: Publish Image
-    # After PyPI, so `latest` never names a version pip cannot install.
     needs: publish-pypi
     runs-on: ubuntu-latest
     permissions:
@@ -119,9 +121,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Waits for the image too, so a release never announces an image that failed to publish.
   github-release:
     name: GitHub Release
-    # Waits for the image too, so a release never announces an image that failed to publish.
     needs: [build, publish-pypi, publish-image]
     runs-on: ubuntu-latest
     permissions:
@@ -147,9 +149,9 @@ jobs:
             "${flags[@]}" \
             dist/*
 
+  # Last, so the site changes only once a final release has fully published.
   docs:
     name: Docs
-    # Last, so the site changes only once a final release has fully published.
     needs: [build, github-release]
     if: needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
