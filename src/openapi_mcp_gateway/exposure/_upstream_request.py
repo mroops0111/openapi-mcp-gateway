@@ -12,6 +12,7 @@ from ._query_string import (
     encode_query_string,
 )
 from ._shared import sanitize_name, split_by_location
+from ._simple_style import simple_style_text
 from ._tool_result import build_query_override_error_result
 
 
@@ -58,7 +59,11 @@ class UpstreamRequestBuilder:
     def __init__(self, spec_operation: OperationInfo) -> None:
         self._method = spec_operation.method
         self._path = spec_operation.path
-        _, query_parameters, header_parameters, _ = split_by_location(spec_operation.parameters)
+        path_parameters, query_parameters, header_parameters, _ = split_by_location(spec_operation.parameters)
+        # Whether each path and header parameter explodes, by spec name, which shapes an object's ``simple`` text.
+        self._simple_style_explode = {
+            parameter.name: parameter.explode for parameter in path_parameters + header_parameters
+        }
         # The spec's query parameters by spec name, whose style and explode the query string follows.
         self._query_parameters = {parameter.name: parameter for parameter in query_parameters}
         # The spec name of each header and query parameter, under its spec name and its sanitised name,
@@ -71,14 +76,17 @@ class UpstreamRequestBuilder:
         located = self._locate(upstream_arguments.unlocated)
         path = self._path
         for name, value in {**upstream_arguments.path, **located.path}.items():
-            path = path.replace(f'{{{name}}}', str(value))
+            path = path.replace(f'{{{name}}}', self._simple_style_text(name, value))
         query_string = self._encode_query_string({**upstream_arguments.query, **located.query})
         if isinstance(query_string, CallToolResult):
             return query_string
         return UpstreamRequest(
             path=path,
             query_string=query_string,
-            headers={name: str(value) for name, value in {**upstream_arguments.headers, **located.headers}.items()},
+            headers={
+                name: self._simple_style_text(name, value)
+                for name, value in {**upstream_arguments.headers, **located.headers}.items()
+            },
             body={**upstream_arguments.body, **located.body},
         )
 
@@ -106,6 +114,10 @@ class UpstreamRequestBuilder:
             else:
                 located.query[key] = value
         return located
+
+    def _simple_style_text(self, name: str, value: typing.Any) -> str:
+        """Render the path or header value of the spec parameter ``name``, unexploded when no parameter declares it."""
+        return simple_style_text(value, explode=self._simple_style_explode.get(name, False))
 
     def _encode_query_string(self, query_arguments: dict[str, typing.Any]) -> str | CallToolResult:
         """Encode query arguments keyed by spec name as the query string, without the leading ``?``.

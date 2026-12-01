@@ -1,4 +1,5 @@
 import json
+import typing
 
 import pytest
 
@@ -73,3 +74,67 @@ class TestQuerySerialization:
         assert result.is_error is True
         assert 'filter.format' in text_of(result)
         assert upstream_requests == []
+
+
+class TestPathAndHeaderSerialization:
+    """Path and header values follow the ``simple`` style, the default of both locations (OpenAPI 3.1.1 §4.8.12.4)."""
+
+    @staticmethod
+    def _parameter(
+        location: typing.Literal['path', 'header'], schema: dict, explode: bool | None = None
+    ) -> ParameterInfo:
+        return ParameterInfo(name='ids', location=location, required=True, schema=schema, declared_explode=explode)
+
+    @staticmethod
+    async def _sent(upstream_requests, operation: OperationInfo, arguments: dict):
+        """Call ``operation`` as a registered tool with ``arguments`` and return the request it sent."""
+        result = await register_tool(operation).call(arguments)
+        assert result.is_error is False
+        return upstream_requests[-1]
+
+    @pytest.mark.parametrize(
+        ('schema', 'value', 'explode', 'expected'),
+        [
+            ({'type': 'array', 'items': {'type': 'string'}}, ['1', '2'], None, '1,2'),
+            ({'type': 'boolean'}, True, None, 'true'),
+            ({'type': 'object'}, {'role': 'admin', 'level': 5}, None, 'role,admin,level,5'),
+            ({'type': 'object'}, {'role': 'admin', 'level': 5}, True, 'role=admin,level=5'),
+        ],
+    )
+    async def test_path_value(self, upstream_requests, schema, value, explode, expected):
+        """An array joins its items with commas, an object its names and values, and a boolean is lowercase."""
+        operation = shaped_operation([self._parameter('path', schema, explode)], path='/things/{ids}')
+        request = await self._sent(upstream_requests, operation, {'ids': value})
+        assert request.url.path == f'/things/{expected}'
+
+    @pytest.mark.parametrize(
+        ('schema', 'value', 'explode', 'expected'),
+        [
+            ({'type': 'array', 'items': {'type': 'string'}}, ['1', '2'], None, '1,2'),
+            ({'type': 'boolean'}, False, None, 'false'),
+            ({'type': 'object'}, {'role': 'admin', 'level': 5}, True, 'role=admin,level=5'),
+        ],
+    )
+    async def test_header_value(self, upstream_requests, schema, value, explode, expected):
+        """A header value takes the same ``simple`` text as a path value."""
+        operation = shaped_operation([self._parameter('header', schema, explode)])
+        request = await self._sent(upstream_requests, operation, {'ids': value})
+        assert request.headers['ids'] == expected
+
+    async def test_path_value_keeps_its_slashes(self, upstream_requests):
+        """A path value is not percent-encoded, so one such as GitHub's file ``path`` keeps its slashes."""
+        operation = shaped_operation([self._parameter('path', {'type': 'string'})], path='/repos/o/r/contents/{ids}')
+        request = await self._sent(upstream_requests, operation, {'ids': 'docs/index.md'})
+        assert request.url.path == '/repos/o/r/contents/docs/index.md'
+
+    async def test_request_expression_result_follows_the_style(self, upstream_requests):
+        """A ``request`` expression's array for a path placeholder is sent in the ``simple`` style too."""
+        operation = shaped_operation(
+            [self._parameter('path', {'type': 'array', 'items': {'type': 'string'}})],
+            path='/things/{ids}',
+            params={'first': {'type': 'string'}, 'second': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"ids": [first, second]}',
+        )
+        request = await self._sent(upstream_requests, operation, {'first': '1', 'second': '2'})
+        assert request.url.path == '/things/1,2'

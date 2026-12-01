@@ -1,8 +1,9 @@
 import abc
 import dataclasses
-import json
 import typing
 import urllib.parse
+
+from ._simple_style import item_text
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,17 +75,8 @@ def encode_query_string(pairs: typing.Iterable[QueryPair]) -> str:
 
 
 def _encoded_text(value: typing.Any) -> str:
-    """Render one query item as percent-encoded text, with JSON's ``true`` and ``false`` for booleans.
-
-    The ``form`` style leaves a value nested inside an array or object undefined, so it is sent as compact JSON.
-    """
-    if isinstance(value, bool):
-        text = 'true' if value else 'false'
-    elif isinstance(value, (dict, list)):
-        text = json.dumps(value, separators=(',', ':'))
-    else:
-        text = str(value)
-    return _percent_encode(text)
+    """Render one query item as percent-encoded text."""
+    return _percent_encode(item_text(value))
 
 
 def _percent_encode(text: str) -> str:
