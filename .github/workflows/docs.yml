@@ -1,17 +1,18 @@
 name: Docs
 
+# The site follows releases, so it never describes a version pip cannot install.
+# A release deploys it through workflow_call, a pull request only builds it,
+# and workflow_dispatch on a release tag deploys a fix to that release's docs.
 on:
-  push:
-    branches: [master]
-    paths: [docs/**, zensical.toml, .github/workflows/docs.yml]
   pull_request:
     branches: [master]
     paths: [docs/**, zensical.toml, .github/workflows/docs.yml]
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  group: docs-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

@@ -12,6 +12,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +35,15 @@ jobs:
           if wrong:
               sys.exit(f'::error::Tag v{tag} does not match: ' + ', '.join(wrong))
           PY
+
+      # A PEP 440 pre-release or dev release becomes no one's latest: no GitHub latest release, no docs site.
+      - id: kind
+        run: |
+          if [[ "${GITHUB_REF_NAME#v}" =~ (a|b|rc|dev)[0-9]*$ ]]; then
+            echo prerelease=true >> "$GITHUB_OUTPUT"
+          else
+            echo prerelease=false >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -115,10 +126,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  docs:
+    name: Docs
+    # After PyPI, so the site never describes a version pip cannot install, and never for a pre-release.
+    needs: [build, publish-pypi]
+    if: needs.build.outputs.prerelease == 'false'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+
   github-release:
     name: GitHub Release
     # Waits for the image too, so a release never announces an image that failed to publish.
-    needs: [publish-pypi, publish-image]
+    needs: [build, publish-pypi, publish-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,10 +155,9 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        # A PEP 440 pre-release or dev release is marked as one, so it never becomes the repo's latest release.
         run: |
           flags=()
-          if [[ "${GITHUB_REF_NAME#v}" =~ (a|b|rc|dev)[0-9]*$ ]]; then
+          if [[ "${{ needs.build.outputs.prerelease }}" == true ]]; then
             flags+=(--prerelease)
           fi
           gh release create "${GITHUB_REF_NAME}" \
