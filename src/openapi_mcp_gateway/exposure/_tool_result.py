@@ -110,6 +110,15 @@ def build_transform_error_result(stage: str, error: TransformError) -> CallToolR
     )
 
 
+def build_empty_path_value_error_result(parameter_names: list[str]) -> CallToolResult:
+    """Wrap path parameters given an empty array or object as an ``is_error`` result, raised before any upstream call.
+
+    An empty value has no text, and sending the path without its segment would reach another endpoint.
+    """
+    message = f'These path parameters need at least one value, and an empty array or object has none: {", ".join(parameter_names)}'
+    return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
+
+
 def build_query_override_error_result(overriding_properties: list[str]) -> CallToolResult:
     """Wrap object properties that would override other query parameters as an ``is_error`` result.
 

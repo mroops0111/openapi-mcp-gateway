@@ -13,7 +13,7 @@ from ._query_string import (
 )
 from ._shared import sanitize_name, split_by_location
 from ._simple_style import simple_style_text
-from ._tool_result import build_query_override_error_result
+from ._tool_result import build_empty_path_value_error_result, build_query_override_error_result
 
 
 @dataclasses.dataclass(frozen=True)
@@ -60,10 +60,10 @@ class UpstreamRequestBuilder:
         self._method = spec_operation.method
         self._path = spec_operation.path
         path_parameters, query_parameters, header_parameters, _ = split_by_location(spec_operation.parameters)
-        # Whether each path and header parameter explodes, by spec name, which shapes an object's ``simple`` text.
-        self._simple_style_explode = {
-            parameter.name: parameter.explode for parameter in path_parameters + header_parameters
-        }
+        # Whether each path and each header parameter explodes, by spec name, which shapes an object's ``simple`` text.
+        # The two are kept apart, since a path and a header parameter may share a name.
+        self._path_explode = {parameter.name: parameter.explode for parameter in path_parameters}
+        self._header_explode = {parameter.name: parameter.explode for parameter in header_parameters}
         # The spec's query parameters by spec name, whose style and explode the query string follows.
         self._query_parameters = {parameter.name: parameter for parameter in query_parameters}
         # The spec name of each header and query parameter, under its spec name and its sanitised name,
@@ -72,21 +72,35 @@ class UpstreamRequestBuilder:
         self._query_spec_names = _spec_names_by_either_name(query_parameters)
 
     def build_request(self, upstream_arguments: UpstreamArguments) -> UpstreamRequest | CallToolResult:
-        """Build the request, or the error result of an object property that would override another parameter."""
+        """Build the request, or the error result of an argument it cannot send.
+
+        That is an empty array or object for a path parameter, which would drop its path segment,
+        or an object property that would override another query parameter.
+        An empty array or object for a header leaves the header out, as one for a query parameter does.
+        """
         located = self._locate(upstream_arguments.unlocated)
         path = self._path
+        empty_path_parameters: list[str] = []
         for name, value in {**upstream_arguments.path, **located.path}.items():
-            path = path.replace(f'{{{name}}}', self._simple_style_text(name, value))
+            text = simple_style_text(value, explode=self._path_explode.get(name, False))
+            if text is None:
+                empty_path_parameters.append(name)
+                continue
+            path = path.replace(f'{{{name}}}', text)
+        if empty_path_parameters:
+            return build_empty_path_value_error_result(empty_path_parameters)
         query_string = self._encode_query_string({**upstream_arguments.query, **located.query})
         if isinstance(query_string, CallToolResult):
             return query_string
+        headers: dict[str, str] = {}
+        for name, value in {**upstream_arguments.headers, **located.headers}.items():
+            text = simple_style_text(value, explode=self._header_explode.get(name, False))
+            if text is not None:
+                headers[name] = text
         return UpstreamRequest(
             path=path,
             query_string=query_string,
-            headers={
-                name: self._simple_style_text(name, value)
-                for name, value in {**upstream_arguments.headers, **located.headers}.items()
-            },
+            headers=headers,
             body={**upstream_arguments.body, **located.body},
         )
 
@@ -114,10 +128,6 @@ class UpstreamRequestBuilder:
             else:
                 located.query[key] = value
         return located
-
-    def _simple_style_text(self, name: str, value: typing.Any) -> str:
-        """Render the path or header value of the spec parameter ``name``, unexploded when no parameter declares it."""
-        return simple_style_text(value, explode=self._simple_style_explode.get(name, False))
 
     def _encode_query_string(self, query_arguments: dict[str, typing.Any]) -> str | CallToolResult:
         """Encode query arguments keyed by spec name as the query string, without the leading ``?``.

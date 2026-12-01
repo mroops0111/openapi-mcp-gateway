@@ -138,3 +138,51 @@ class TestPathAndHeaderSerialization:
         )
         request = await self._sent(upstream_requests, operation, {'first': '1', 'second': '2'})
         assert request.url.path == '/things/1,2'
+
+    @pytest.mark.parametrize(
+        ('value', 'expected'),
+        [
+            (['a,b', 'c'], '/things/a%2Cb,c'),
+            (['x/y', 'z'], '/things/x%2Fy,z'),
+            ({'q': 'a=b'}, '/things/q,a%3Db'),
+        ],
+    )
+    async def test_delimiter_inside_an_item_stays_apart(self, upstream_requests, value, expected):
+        """Each item and name is percent-encoded, so a comma, slash or ``=`` in it is not a delimiter."""
+        operation = shaped_operation([self._parameter('path', {'type': ['array', 'object']})], path='/things/{ids}')
+        request = await self._sent(upstream_requests, operation, {'ids': value})
+        assert request.url.raw_path.decode() == expected
+
+    async def test_empty_path_value_is_refused(self, upstream_requests):
+        """An empty array for a path parameter is refused before any call, since it would drop the path segment."""
+        operation = shaped_operation(
+            [self._parameter('path', {'type': 'array', 'items': {'type': 'string'}})],
+            method='delete',
+            path='/things/{ids}',
+        )
+        result = await register_tool(operation).call({'ids': []})
+        assert result.is_error is True
+        assert 'ids' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_empty_header_value_leaves_the_header_out(self, upstream_requests):
+        """An empty array for a header sends no header, as one for a query parameter sends no pair."""
+        operation = shaped_operation([self._parameter('header', {'type': 'array', 'items': {'type': 'string'}})])
+        request = await self._sent(upstream_requests, operation, {'ids': []})
+        assert 'ids' not in request.headers
+
+    async def test_path_and_header_of_one_name_keep_their_own_explode(self, upstream_requests):
+        """A path and a header parameter sharing a name each follow their own ``explode``."""
+        path_parameter = ParameterInfo(name='filter', location='path', required=True, schema={'type': 'object'})
+        header_parameter = ParameterInfo(
+            name='filter', location='header', schema={'type': 'object'}, declared_explode=True
+        )
+        operation = shaped_operation(
+            [path_parameter, header_parameter],
+            path='/users/{filter}',
+            params={'role': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"filter": {"role": role}}',
+        )
+        request = await self._sent(upstream_requests, operation, {'role': 'admin'})
+        assert request.url.path == '/users/role,admin'
