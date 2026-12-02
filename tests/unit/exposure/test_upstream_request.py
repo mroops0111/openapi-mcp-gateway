@@ -1,4 +1,5 @@
 import json
+import re
 import typing
 
 import pytest
@@ -122,7 +123,7 @@ class TestPathAndHeaderSerialization:
         assert request.headers['ids'] == expected
 
     async def test_path_value_keeps_its_slashes(self, upstream_requests):
-        """A path value is not percent-encoded, so one such as GitHub's file ``path`` keeps its slashes."""
+        """A lone path value keeps its slashes, so one such as GitHub's file ``path`` reaches the file."""
         operation = shaped_operation([self._parameter('path', {'type': 'string'})], path='/repos/o/r/contents/{ids}')
         request = await self._sent(upstream_requests, operation, {'ids': 'docs/index.md'})
         assert request.url.path == '/repos/o/r/contents/docs/index.md'
@@ -186,3 +187,77 @@ class TestPathAndHeaderSerialization:
         )
         request = await self._sent(upstream_requests, operation, {'role': 'admin'})
         assert request.url.path == '/users/role,admin'
+
+
+class TestArgumentsTheRequestCannotCarry:
+    """Arguments that would change which request goes out are encoded or refused, never sent as they are."""
+
+    @staticmethod
+    async def _sent(upstream_requests, operation: OperationInfo, arguments: dict):
+        """Call ``operation`` as a registered tool with ``arguments`` and return the request it sent."""
+        result = await register_tool(operation).call(arguments)
+        assert result.is_error is False, text_of(result)
+        return upstream_requests[-1]
+
+    @staticmethod
+    async def _refused(upstream_requests, operation: OperationInfo, arguments: dict) -> str:
+        """Call ``operation`` with ``arguments``, check nothing was sent, and return the error text."""
+        result = await register_tool(operation).call(arguments)
+        assert result.is_error is True
+        assert upstream_requests == []
+        return text_of(result)
+
+    @staticmethod
+    def _path_operation(path: str = '/repos/o/r/contents/{path}', **fields) -> OperationInfo:
+        parameters = [
+            ParameterInfo(name=name, location='path', required=True, schema={'type': ['string', 'array']})
+            for name in dict.fromkeys(re.findall(r'\{([^{}]+)\}', path))
+        ]
+        return shaped_operation(parameters, path=path, **fields)
+
+    @pytest.mark.parametrize('value', ['../../../user/emails', '..', 'docs/./index.md', '.', ['..']])
+    async def test_path_value_with_a_dot_segment_is_refused(self, upstream_requests, value):
+        """A ``.`` or ``..`` segment would move the request to another endpoint, so the call is refused."""
+        text = await self._refused(upstream_requests, self._path_operation(), {'path': value})
+        assert '. or .. segment' in text
+
+    async def test_path_value_cannot_end_the_path(self, upstream_requests):
+        """A ``?``, ``#`` or ``%`` in a path value is encoded, so it cannot start a query or a fragment."""
+        request = await self._sent(upstream_requests, self._path_operation(), {'path': 'a?b=1#c%d'})
+        assert request.url.raw_path.decode() == '/repos/o/r/contents/a%3Fb=1%23c%25d'
+
+    async def test_value_holding_another_placeholder_stays_as_it_is(self, upstream_requests):
+        """Placeholders are filled in one pass, so a value spelling another placeholder is not filled in turn."""
+        operation = self._path_operation('/things/{first}/parts/{second}')
+        request = await self._sent(upstream_requests, operation, {'first': '{second}', 'second': '7'})
+        assert request.url.raw_path.decode() == '/things/%7Bsecond%7D/parts/7'
+
+    async def test_placeholder_a_request_expression_leaves_out_is_refused(self, upstream_requests):
+        """A placeholder the ``request`` expression gives no value would be sent as a literal ``{name}``."""
+        operation = self._path_operation(
+            '/things/{id}', params={'q': {'type': 'string'}}, params_strategy='replace', request='{"q": q}'
+        )
+        text = await self._refused(upstream_requests, operation, {'q': 'x'})
+        assert text == 'These path parameters have no value: id'
+
+    async def test_request_expression_may_name_a_placeholder_by_its_sanitised_name(self, upstream_requests):
+        """A ``request`` expression may name ``{thing-id}`` as ``thing_id``, as it may a header or query parameter."""
+        operation = self._path_operation(
+            '/things/{thing-id}',
+            params={'id': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"thing_id": id}',
+        )
+        request = await self._sent(upstream_requests, operation, {'id': '7'})
+        assert request.url.path == '/things/7'
+
+    async def test_null_default_sends_nothing(self, upstream_requests):
+        """A ``null`` default leaves its query parameter and header out, rather than sending the text ``None``."""
+        parameters = [
+            query_parameter('limit', schema={'type': ['integer', 'null']}),
+            ParameterInfo(name='X-Trace', location='header', schema={'type': ['string', 'null']}),
+        ]
+        operation = shaped_operation(parameters, params={'limit': {'default': None}, 'X-Trace': {'default': None}})
+        request = await self._sent(upstream_requests, operation, {})
+        assert request.url.query == b''
+        assert 'X-Trace' not in request.headers

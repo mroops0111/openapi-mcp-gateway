@@ -48,9 +48,13 @@ _MEDIA_WALK_KEYWORDS = frozenset({'properties', 'items', *_COMPOSITION_KEYWORDS}
 # A body field takes ``form``, the style of a form-encoded body's fields (§4.8.15.1.2).
 _DEFAULT_STYLES = {'path': 'simple', 'query': 'form', 'header': 'simple', 'cookie': 'form', 'body': 'form'}
 
-# The styles the gateway can send a query parameter in.
-# A new style is a new entry here and a new ``QuerySerializer`` in ``exposure/_query_string.py``.
-_SENDABLE_QUERY_STYLES = frozenset({'form'})
+# The styles the gateway can send a parameter in, by location, which leaves out cookie parameters.
+# A new query style is a new entry here and a new ``QuerySerializer`` in ``exposure/_parameter_style.py``.
+_SENDABLE_STYLES = {
+    'path': frozenset({'simple'}),
+    'query': frozenset({'form'}),
+    'header': frozenset({'simple'}),
+}
 
 # The OpenAPI 3 name of each Swagger 2.0 OAuth flow.
 _SWAGGER_OAUTH_FLOWS = {
@@ -369,8 +373,8 @@ class OperationInfo(pydantic.BaseModel):
     schema_defs: dict[str, dict[str, typing.Any]] = pydantic.Field(default_factory=dict)
     # Where the success response schema declares media, or ``None`` when it declares none anywhere.
     response_media: ResponseMedia | None = None
-    # The optional query parameters left out of ``parameters``, by spec name, since the gateway cannot send them.
-    unsendable_query_parameters: list[str] = pydantic.Field(default_factory=list)
+    # The optional parameters left out of ``parameters``, by spec name, since the gateway cannot send them.
+    unsendable_parameters: list[str] = pydantic.Field(default_factory=list)
 
     @property
     def tool_exposed(self) -> bool:
@@ -524,7 +528,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
     # Every component expanded so far, shared by all operations so each is expanded once.
     defs: dict[str, dict[str, typing.Any]] = {}
     response_media = _ResponseMediaBuilder(raw)
-    # Optional query parameters left out because the gateway cannot send them, counted by what stops them.
+    # Optional parameters left out because the gateway cannot send them, counted by what stops them.
     unsendable_reason_counts: collections.Counter[str] = collections.Counter()
     operations_with_unsendable_parameters_count = 0
 
@@ -545,8 +549,9 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
             parameters: list[ParameterInfo] = []
             seen_parameter_keys: set[str] = set()
             unsendable_parameter_names: list[str] = []
-            # A required parameter the gateway cannot send, as its name and what stops it, makes every call fail.
-            blocking_parameter: tuple[str, str] | None = None
+            # A required parameter the gateway cannot send makes every call fail.
+            # It is kept as its location, its name and what stops it.
+            blocking_parameter: tuple[str, str, str] | None = None
             for raw_parameter in operation.get('parameters', []) + path_item.get('parameters', []):
                 if '$ref' in raw_parameter:
                     raw_parameter = resolve_ref(raw, raw_parameter['$ref'])
@@ -572,7 +577,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                 if unsendable_reason is None:
                     parameters.append(parameter)
                 elif parameter.required:
-                    blocking_parameter = (parameter.name, unsendable_reason)
+                    blocking_parameter = (parameter.location, parameter.name, unsendable_reason)
                     break
                 else:
                     unsendable_parameter_names.append(parameter.name)
@@ -580,7 +585,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
 
             if blocking_parameter is not None:
                 logger.warning(
-                    'Skipping %s %s: the gateway cannot send its required query parameter %s, which uses %s',
+                    'Skipping %s %s: the gateway cannot send its required %s parameter %s (%s)',
                     method.upper(),
                     path,
                     *blocking_parameter,
@@ -625,13 +630,13 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                         for name in count_defs_references((parameter.schema_ for parameter in parameters), defs)
                     },
                     response_media=response_media.build(_success_response_schema(raw, operation)),
-                    unsendable_query_parameters=unsendable_parameter_names,
+                    unsendable_parameters=unsendable_parameter_names,
                 )
             )
 
     if unsendable_reason_counts:
         logger.warning(
-            'Left out %d optional query parameters in %d operations of "%s", which the gateway cannot send: %s',
+            'Left out %d optional parameters in %d operations of "%s", which the gateway cannot send: %s',
             unsendable_reason_counts.total(),
             operations_with_unsendable_parameters_count,
             info.get('title', ''),
@@ -885,15 +890,17 @@ def _declares_object_properties(schema: dict[str, typing.Any]) -> bool:
 
 
 def _unsendable_reason(raw_parameter: dict[str, typing.Any], parameter: ParameterInfo) -> str | None:
-    """Return what keeps the gateway from sending a query parameter, or ``None`` when it can send it.
+    """Return what keeps the gateway from sending a parameter, or ``None`` when it can send it.
 
-    The reason is the parameter's style, or ``content`` for one whose value a media type encodes instead of a schema.
+    The reason is ``cookie`` for a cookie parameter, ``content`` for one whose value a media type encodes,
+    or otherwise the parameter's style.
     """
-    if parameter.location != 'query':
-        return None
+    sendable_styles = _SENDABLE_STYLES.get(parameter.location)
+    if sendable_styles is None:
+        return parameter.location
     if 'content' in raw_parameter:
         return 'content'
-    return None if parameter.style in _SENDABLE_QUERY_STYLES else parameter.style
+    return None if parameter.style in sendable_styles else parameter.style
 
 
 def _success_response_schema(raw: dict[str, typing.Any], operation: dict[str, typing.Any]) -> dict[str, typing.Any]:

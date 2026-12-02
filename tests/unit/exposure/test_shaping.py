@@ -270,7 +270,7 @@ class TestStrategy:
             [ParameterInfo(name='keep', location='query', schema={'type': 'string'})],
             params={'expand': {'hidden': True}},
             params_strategy='merge',
-            unsendable_query_parameters=['expand'],
+            unsendable_parameters=['expand'],
         )
         assert [parameter.name for parameter in shape_operation(operation).parameters] == ['keep']
         assert "['expand']" in caplog.text

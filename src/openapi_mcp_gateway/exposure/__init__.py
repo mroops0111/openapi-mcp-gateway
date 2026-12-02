@@ -1,6 +1,6 @@
 from ._bm25 import BM25FIndex, tokenize
+from ._parameter_style import FormQuerySerializer, QuerySerializer, UndeclaredQuerySerializer, encode_query_string
 from ._progress import CallProgress
-from ._query_string import FormQuerySerializer, QuerySerializer, UndeclaredQuerySerializer, encode_query_string
 from ._semantic import SemanticSearchOptions, build_embedder, embeddings_available
 from ._shaping import shape_operation
 from ._shared import (

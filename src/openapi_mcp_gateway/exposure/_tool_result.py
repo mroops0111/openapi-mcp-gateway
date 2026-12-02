@@ -110,12 +110,24 @@ def build_transform_error_result(stage: str, error: TransformError) -> CallToolR
     )
 
 
-def build_empty_path_value_error_result(parameter_names: list[str]) -> CallToolResult:
-    """Wrap path parameters given an empty array or object as an ``is_error`` result, raised before any upstream call.
+def build_path_value_error_result(
+    missing_names: list[str], empty_names: list[str], dot_segment_names: list[str]
+) -> CallToolResult:
+    """Wrap path parameters whose value cannot be sent as an ``is_error`` result, raised before any upstream call.
 
-    An empty value has no text, and sending the path without its segment would reach another endpoint.
+    Each list names the parameters with one problem, and the message has a line for each list that is not empty.
+    Sending any of them would leave a placeholder in the path or reach another endpoint.
     """
-    message = f'These path parameters need at least one value, and an empty array or object has none: {", ".join(parameter_names)}'
+    lines = [
+        f'{description}: {", ".join(names)}'
+        for description, names in (
+            ('These path parameters have no value', missing_names),
+            ('These path parameters need at least one value, and an empty array or object has none', empty_names),
+            ('These path parameters hold a . or .. segment, which would move the request elsewhere', dot_segment_names),
+        )
+        if names
+    ]
+    message = '\n'.join(lines)
     return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
 
 

@@ -1,9 +1,8 @@
 import abc
 import dataclasses
+import json
 import typing
 import urllib.parse
-
-from ._simple_style import item_text
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,8 +73,43 @@ def encode_query_string(pairs: typing.Iterable[QueryPair]) -> str:
     return '&'.join(pair.encode() for pair in pairs)
 
 
+def simple_style_text(value: typing.Any, *, explode: bool) -> str | None:
+    """Render a path or header value in the ``simple`` style, the default of both locations (OpenAPI 3.1.1 §4.8.12.4).
+
+    An array joins its items with commas whatever ``explode`` says.
+    An object joins alternating names and values, or ``name=value`` pairs with ``explode``.
+    Each item and name is percent-encoded before the join, so a comma, ``=`` or ``/`` in it is not a delimiter.
+    A lone value is returned as it is, for the caller to encode as its location needs.
+    A ``None`` item or property is left out, as RFC 6570 leaves it undefined,
+    and an array or object with nothing left returns ``None``, since it has no text to send.
+    """
+    if isinstance(value, list):
+        items = [_encoded_text(item) for item in value if item is not None]
+        return ','.join(items) if items else None
+    if isinstance(value, dict):
+        fields = [(_percent_encode(str(name)), _encoded_text(item)) for name, item in value.items() if item is not None]
+        if not fields:
+            return None
+        if explode:
+            return ','.join(f'{name}={item}' for name, item in fields)
+        return ','.join(text for field in fields for text in field)
+    return item_text(value)
+
+
+def item_text(value: typing.Any) -> str:
+    """Render one parameter item as text, with JSON's ``true`` and ``false`` for booleans.
+
+    The styles leave a value nested inside an array or object undefined, so it is sent as compact JSON.
+    """
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, separators=(',', ':'))
+    return str(value)
+
+
 def _encoded_text(value: typing.Any) -> str:
-    """Render one query item as percent-encoded text."""
+    """Render one item as percent-encoded text."""
     return _percent_encode(item_text(value))
 
 
