@@ -49,7 +49,7 @@ _MEDIA_WALK_KEYWORDS = frozenset({'properties', 'items', *_COMPOSITION_KEYWORDS}
 _DEFAULT_STYLES = {'path': 'simple', 'query': 'form', 'header': 'simple', 'cookie': 'form', 'body': 'form'}
 
 # The styles the gateway can send a parameter in, by location, which leaves out cookie parameters.
-# A new query style is a new entry here and a new ``QuerySerializer`` in ``exposure/_parameter_style.py``.
+# A new query style is a new entry here and a new ``QuerySerializer`` in ``exposure/_parameter_serialization.py``.
 _SENDABLE_STYLES = {
     'path': frozenset({'simple'}),
     'query': frozenset({'form'}),

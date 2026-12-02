@@ -6,7 +6,7 @@ import urllib.parse
 from mcp.types import CallToolResult
 
 from ..openapi import OperationInfo
-from ._parameter_style import (
+from ._parameter_serialization import (
     FormQuerySerializer,
     QueryPair,
     QuerySerializer,
