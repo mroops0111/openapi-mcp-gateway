@@ -1,7 +1,9 @@
 name: PR
 
 on:
-  pull_request_target:
+  # GitHub blocks pull_request_target on public repositories by default.
+  # A pull request from a fork gets a read-only token here, so it is labelled by hand.
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
