@@ -9,7 +9,9 @@ permissions:
   issues: write
 
 jobs:
+  # Labels a pull request by its conventional commit prefix, which sorts it under a heading in the release notes.
   label:
+    name: Label
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7

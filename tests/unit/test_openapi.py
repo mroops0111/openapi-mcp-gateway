@@ -639,8 +639,8 @@ class TestUnnamedParameters:
         assert 'no name' in caplog.text
 
 
-class TestQueryStyle:
-    """Which query parameters the gateway can send, and how, per OpenAPI 3.1.1 §4.8.12.2.2."""
+class TestParameterStyle:
+    """Which parameters the gateway can send, and how, per OpenAPI 3.1.1 §4.8.12.2.2."""
 
     @staticmethod
     def _operation_spec(*parameters: dict, operation_id: str = 'listThings', path: str = '/things') -> dict:
@@ -678,13 +678,15 @@ class TestQueryStyle:
             _unsendable_parameter('filter', 'deepObject'),
             _unsendable_parameter('filter', 'pipeDelimited'),
             {'name': 'filter', 'in': 'query', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+            {'name': 'filter', 'in': 'header', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+            {'name': 'filter', 'in': 'cookie', 'schema': {'type': 'string'}},
         ],
     )
     def test_optional_unsendable_parameter_is_left_out(self, parameter):
         """An optional parameter in a style the gateway cannot send is left out, and the operation keeps the rest."""
         operation = parse_spec(self._operation_spec(parameter)).operations[0]
         assert [kept_parameter.name for kept_parameter in operation.parameters] == ['id']
-        assert operation.unsendable_query_parameters == ['filter']
+        assert operation.unsendable_parameters == ['filter']
 
     def test_required_unsendable_parameter_skips_the_operation(self, caplog):
         """A required parameter the gateway cannot send would fail every call, so its operation is skipped by name."""
@@ -694,7 +696,24 @@ class TestQueryStyle:
         )
         assert [operation.operation_id for operation in parse_spec(raw).operations] == ['listRefunds']
         assert caplog.messages == [
-            'Skipping GET /things: the gateway cannot send its required query parameter created, which uses deepObject'
+            'Skipping GET /things: the gateway cannot send its required query parameter created (deepObject)'
+        ]
+
+    @pytest.mark.parametrize(
+        ('field', 'reason'),
+        [({'style': 'label'}, 'label'), ({'style': 'matrix'}, 'matrix'), ({'content': {'text/plain': {}}}, 'content')],
+    )
+    def test_path_parameter_in_another_style_skips_the_operation(self, caplog, field, reason):
+        """A path parameter is always required, so one the gateway can only send as ``simple`` skips the operation."""
+        raw = operation_spec(
+            method='get',
+            path='/things/{id}',
+            operation_id='getThing',
+            parameters=[{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}, **field}],
+        )
+        assert parse_spec(raw).operations == []
+        assert caplog.messages == [
+            f'Skipping GET /things/{{id}}: the gateway cannot send its required path parameter id ({reason})'
         ]
 
     def test_left_out_parameters_are_reported_once_per_spec(self, caplog):
@@ -710,7 +729,7 @@ class TestQueryStyle:
         )
         parse_spec(raw)
         assert caplog.messages == [
-            'Left out 6 optional query parameters in 2 operations of "Test API", which the gateway cannot send: '
+            'Left out 6 optional parameters in 2 operations of "Test API", which the gateway cannot send: '
             'deepObject (4), pipeDelimited (2)'
         ]
 
