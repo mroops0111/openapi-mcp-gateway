@@ -26,8 +26,8 @@ dependencies = [
     "mcp>=2.0.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
-    "httpx>=0.28.1",
-    "pyyaml>=6.0.3",
+    "httpx>=0.29.0",
+    "pyyaml>=6.0.4",
     "inflection>=0.5.1",
     "click>=8.5.1",
     "jsonschema>=4.26.0",
@@ -36,7 +36,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-redis = ["redis>=7.4.0"]
+redis = ["redis>=8.2.0"]
 oidc = ["pyjwt[crypto]>=2.15.1"]
 # Search by meaning, through any embedding model Pydantic AI reaches over HTTP, such as OpenAI's or Ollama's.
 embeddings = ["pydantic-ai-slim[openai]>=2.69.0"]
@@ -45,8 +45,8 @@ eval = ["openapi-mcp-gateway-eval==1.0.0"]
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
-    "fakeredis>=2.35.0",
-    "httpx>=0.28.1",
+    "fakeredis>=2.41.0",
+    "httpx>=0.29.0",
     "basedpyright>=1.39.0",
     "ruff>=0.17.6",
     "pyjwt[crypto]>=2.15.1",
