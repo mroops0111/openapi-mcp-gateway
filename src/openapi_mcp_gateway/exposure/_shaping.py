@@ -73,17 +73,15 @@ def shape_operation(operation: OperationInfo) -> OperationInfo:
         shaped_operation.parameters = declared_parameters
         return shaped_operation
 
-    unsendable_parameter_names = [name for name in params if name in operation.unsendable_query_parameters]
+    unsendable_parameter_names = [name for name in params if name in operation.unsendable_parameters]
     if unsendable_parameter_names:
         logger.warning(
-            'Operation "%s" tweaks query parameter(s) %s the gateway left out, since it cannot send their style. '
+            'Operation "%s" tweaks parameter(s) %s the gateway left out, since it cannot send their style. '
             'The tweak is skipped.',
             operation.operation_id,
             unsendable_parameter_names,
         )
-    unknown_names = [
-        name for name in params if name not in spec_names and name not in operation.unsendable_query_parameters
-    ]
+    unknown_names = [name for name in params if name not in spec_names and name not in operation.unsendable_parameters]
     if unknown_names:
         raise ValueError(
             f'Operation "{operation.operation_id}" uses params_strategy "merge" but names parameter(s) '
@@ -135,10 +133,11 @@ class RequestShaper:
         self._query_parameters = _parameters_keyed_by_sanitised_name(query_parameters)
         self._header_parameters = _parameters_keyed_by_sanitised_name(header_parameters)
         self._body_parameters = _parameters_keyed_by_sanitised_name(body_parameters)
+        # A ``null`` default sends nothing, so it is not injected.
         self._injected_defaults = {
             sanitize_name(parameter.name): parameter.schema_['default']
             for parameter in operation.parameters
-            if parameter.send_default
+            if parameter.send_default and parameter.schema_['default'] is not None
         }
         tool_override = get_override(operation, 'tool')
         self._request_transform = (

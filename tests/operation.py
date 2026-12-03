@@ -59,7 +59,7 @@ def shaped_operation(
     path: str = '/things',
     operation_id: str = 'do_thing',
     summary: str = '',
-    unsendable_query_parameters: collections.abc.Sequence[str] = (),
+    unsendable_parameters: collections.abc.Sequence[str] = (),
 ) -> OperationInfo:
     """Build an operation whose ``x-mcp-integration.tool`` carries the given overrides.
 
@@ -82,7 +82,7 @@ def shaped_operation(
         summary=summary,
         parameters=parameters,
         x_mcp_integration=McpIntegration(tool=tool),
-        unsendable_query_parameters=list(unsendable_query_parameters),
+        unsendable_parameters=list(unsendable_parameters),
     )
 
 
