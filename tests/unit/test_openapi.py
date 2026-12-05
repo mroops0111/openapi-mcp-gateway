@@ -863,7 +863,7 @@ class TestParameterStyle:
         )
 
     @staticmethod
-    def _unsendable_parameter(name: str, style: str = 'deepObject', **fields: typing.Any) -> dict:
+    def _unsendable_parameter(name: str, style: str = 'spaceDelimited', **fields: typing.Any) -> dict:
         return {'name': name, 'in': 'query', 'style': style, 'schema': {'type': 'object'}, **fields}
 
     @pytest.mark.parametrize(
@@ -875,6 +875,19 @@ class TestParameterStyle:
         kept_parameter = parse_spec(self._operation_spec(parameter)).operations[0].parameters[1]
         assert (kept_parameter.name, kept_parameter.style, kept_parameter.explode) == ('fields', 'form', explode)
 
+    def test_a_deep_object_query_parameter_is_kept(self):
+        """``deepObject`` is sent in brackets, as Stripe's ``expand`` and ``created`` are."""
+        parameter = {
+            'name': 'created',
+            'in': 'query',
+            'style': 'deepObject',
+            'explode': True,
+            'schema': {'type': 'object'},
+        }
+        operation = parse_spec(self._operation_spec(parameter)).operations[0]
+        assert [(kept.name, kept.style) for kept in operation.parameters] == [('id', 'form'), ('created', 'deepObject')]
+        assert operation.unsendable_parameters == []
+
     @pytest.mark.parametrize('location', ['path', 'header'])
     def test_path_and_header_default_to_simple_which_does_not_explode(self, location):
         """``simple``, the path and header default, has ``explode`` false."""
@@ -885,7 +898,7 @@ class TestParameterStyle:
     @pytest.mark.parametrize(
         'parameter',
         [
-            _unsendable_parameter('filter', 'deepObject'),
+            _unsendable_parameter('filter', 'spaceDelimited'),
             _unsendable_parameter('filter', 'pipeDelimited'),
             {'name': 'filter', 'in': 'query', 'content': {'application/json': {'schema': {'type': 'object'}}}},
             {'name': 'filter', 'in': 'header', 'content': {'application/json': {'schema': {'type': 'object'}}}},
@@ -906,7 +919,7 @@ class TestParameterStyle:
         )
         assert [operation.operation_id for operation in parse_spec(raw).operations] == ['listRefunds']
         assert caplog.messages == [
-            'Skipping GET /things: the gateway cannot send its required query parameter created (deepObject)'
+            'Skipping GET /things: the gateway cannot send its required query parameter created (spaceDelimited)'
         ]
 
     @pytest.mark.parametrize(
@@ -940,7 +953,7 @@ class TestParameterStyle:
         parse_spec(raw)
         assert caplog.messages == [
             'Left out 6 optional parameters in 2 operations of "Test API", which the gateway cannot send: '
-            'deepObject (4), pipeDelimited (2)'
+            'spaceDelimited (4), pipeDelimited (2)'
         ]
 
 

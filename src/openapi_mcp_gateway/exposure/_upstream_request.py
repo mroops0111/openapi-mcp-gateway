@@ -7,6 +7,7 @@ from mcp.types import CallToolResult
 
 from ..openapi import OperationInfo
 from ._parameter_serialization import (
+    DeepObjectQuerySerializer,
     FormQuerySerializer,
     QueryPair,
     QuerySerializer,
@@ -73,6 +74,7 @@ class UpstreamRequestBuilder:
     # A new style is a new ``QuerySerializer`` here and a new entry in ``openapi``'s sendable styles.
     _QUERY_SERIALIZERS_BY_STYLE: typing.ClassVar[dict[str, QuerySerializer]] = {
         'form': FormQuerySerializer(),
+        'deepObject': DeepObjectQuerySerializer(),
     }
     # The serializer of every key a request expression adds that no query parameter of the spec declares.
     _UNDECLARED_QUERY_SERIALIZER: typing.ClassVar[QuerySerializer] = UndeclaredQuerySerializer()

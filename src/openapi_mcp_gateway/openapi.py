@@ -53,7 +53,7 @@ _DEFAULT_STYLES = {'path': 'simple', 'query': 'form', 'header': 'simple', 'cooki
 # A new query style is a new entry here and a new ``QuerySerializer`` in ``exposure/_parameter_serialization.py``.
 _SENDABLE_STYLES = {
     'path': frozenset({'simple'}),
-    'query': frozenset({'form'}),
+    'query': frozenset({'form', 'deepObject'}),
     'header': frozenset({'simple'}),
 }
 

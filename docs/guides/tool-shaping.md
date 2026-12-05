@@ -134,6 +134,7 @@ Within one of these, a body whose properties can each become a parameter wins ov
 - **One Parameter per Property**: an object body with `properties` gives each property a parameter of its own, so `params`, defaults and hidden values reach every field.
 - **The Whole Body as One Parameter**: a body with no properties to split, such as an array or a free-form object, is one parameter named `body`, or `request_body` when another parameter already takes `body`. Its schema is the body's schema, and `params.body` shapes it like any other parameter.
 - **Form Fields**: each field is sent in the `style` its media type's `encoding` declares, `form` or `deepObject`, as Stripe's nested fields are. A field that declares none takes the form defaults, so an array repeats its name and an object goes as JSON.
+- **Nested `deepObject` Values**: OpenAPI defines `deepObject` only for an object of plain values. A nested object or an array, in a form field or a query parameter, follows the bracket convention Stripe and Rails read, so `{"a": {"b": 1}, "c": [2]}` under `filter` goes as `filter[a][b]=1&filter[c][0]=2`.
 - **Other Media Types**: a body in only `multipart/form-data`, `application/octet-stream` or another type is left out, and startup logs a warning. An operation whose required body is left out stays listed, and its calls fail upstream.
 
 To shape one field of a whole body, declare the fields you want the model to fill with `params_strategy: replace` and build the body in `request` under the parameter's name:

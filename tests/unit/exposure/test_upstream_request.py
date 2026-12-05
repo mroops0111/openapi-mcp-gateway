@@ -57,6 +57,17 @@ class TestQuerySerialization:
         assert query == 'opt_fields=a,b'
         assert json.loads(upstream_requests[-1].content) == {'name': 'n'}
 
+    async def test_deep_object_goes_in_brackets(self, upstream_requests):
+        """Stripe's ``created`` range and ``expand`` list, in the bracket convention Stripe reads."""
+        created = query_parameter('created', schema={'type': 'object'}, style='deepObject', explode=True)
+        expand = query_parameter('expand', style='deepObject', explode=True)
+        query = await self._sent_query(
+            upstream_requests,
+            shaped_operation([created, expand]),
+            {'created': {'gt': 5, 'lte': 9}, 'expand': ['data.customer']},
+        )
+        assert query == 'created%5Bgt%5D=5&created%5Blte%5D=9&expand%5B0%5D=data.customer'
+
     async def test_undeclared_object_keeps_its_key(self, upstream_requests):
         """An object under a request key no parameter declares is sent whole as JSON under that key."""
         operation = shaped_operation(
