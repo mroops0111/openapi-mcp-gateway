@@ -4,7 +4,7 @@ import typing
 
 import pytest
 
-from openapi_mcp_gateway.openapi import OperationInfo, ParameterInfo
+from openapi_mcp_gateway.openapi import OperationInfo, ParameterInfo, RequestBodyInfo
 from tests.operation import query_parameter, register_tool, shaped_operation
 from tests.tool_result import text_of
 
@@ -261,3 +261,121 @@ class TestArgumentsTheRequestCannotCarry:
         request = await self._sent(upstream_requests, operation, {})
         assert request.url.query == b''
         assert 'X-Trace' not in request.headers
+
+
+# A form body whose ``metadata`` declares ``deepObject``, as Stripe's do.
+_FORM_BODY = RequestBodyInfo(media_type='application/x-www-form-urlencoded', encoding='form', layout='properties')
+_WHOLE_JSON_PATCH = RequestBodyInfo(
+    media_type='application/json-patch+json', encoding='json', layout='whole', required=True, parameter='body'
+)
+
+
+def _form_operation(**fields) -> OperationInfo:
+    return shaped_operation(
+        [
+            ParameterInfo(name='email', location='body', schema={'type': 'string'}),
+            ParameterInfo(
+                name='metadata',
+                location='body',
+                schema={'type': 'object'},
+                declared_style='deepObject',
+                declared_explode=True,
+            ),
+        ],
+        method='post',
+        request_body=_FORM_BODY,
+        **fields,
+    )
+
+
+def _patch_operation(**fields) -> OperationInfo:
+    return shaped_operation(
+        [
+            ParameterInfo(name='id', location='path', required=True, schema={'type': 'string'}),
+            ParameterInfo(name='body', location='body', required=True, schema={'type': 'array', 'items': {}}),
+        ],
+        method='patch',
+        path='/things/{id}',
+        request_body=_WHOLE_JSON_PATCH,
+        **fields,
+    )
+
+
+class TestRequestBodies:
+    """The body goes out in the media type its operation chose, laid out by its parameters."""
+
+    async def test_form_fields_are_sent_url_encoded(self, upstream_requests):
+        result = await register_tool(_form_operation()).call({'email': 'a@b.c', 'metadata': {'order': 7}})
+        assert result.is_error is False
+        request = upstream_requests[-1]
+        assert request.headers['content-type'] == 'application/x-www-form-urlencoded'
+        assert request.content == b'email=a%40b.c&metadata%5Border%5D=7'
+
+    async def test_a_request_expression_fills_form_fields(self, upstream_requests):
+        operation = _form_operation(
+            params={'who': {'type': 'string'}}, params_strategy='replace', request='{"email": who, "note": "hi"}'
+        )
+        await register_tool(operation).call({'who': 'a@b.c'})
+        assert upstream_requests[-1].content == b'email=a%40b.c&note=hi'
+
+    async def test_a_whole_body_is_sent_as_its_value(self, upstream_requests):
+        patch = [{'op': 'replace', 'path': '/name', 'value': 'x'}]
+        result = await register_tool(_patch_operation()).call({'id': '7', 'body': patch})
+        assert result.is_error is False
+        request = upstream_requests[-1]
+        assert request.url.path == '/things/7'
+        assert request.headers['content-type'] == 'application/json-patch+json'
+        assert json.loads(request.content) == patch
+
+    async def test_a_request_expression_fills_the_whole_body_by_its_name(self, upstream_requests):
+        operation = _patch_operation(
+            params={'id': {'type': 'string'}, 'name': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"id": id, "body": [{"op": "replace", "path": "/name", "value": name}]}',
+        )
+        await register_tool(operation).call({'id': '7', 'name': 'x'})
+        assert json.loads(upstream_requests[-1].content) == [{'op': 'replace', 'path': '/name', 'value': 'x'}]
+
+    async def test_a_key_the_whole_body_leaves_unplaced_is_refused(self, upstream_requests):
+        operation = _patch_operation(request='{"id": id, "body": body, "stray": 1}')
+        result = await register_tool(operation).call({'id': '7', 'body': []})
+        assert result.is_error is True
+        assert 'stray' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_a_value_the_media_type_cannot_carry_is_refused(self, upstream_requests):
+        operation = shaped_operation(
+            [ParameterInfo(name='body', location='body', schema={'type': 'object'})],
+            method='post',
+            request='{"body": ["not", "an", "object"]}',
+            request_body=RequestBodyInfo(
+                media_type='application/x-www-form-urlencoded', encoding='form', layout='whole', parameter='body'
+            ),
+        )
+        result = await register_tool(operation).call({})
+        assert result.is_error is True
+        assert 'object of fields' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_a_header_argument_cannot_change_the_body_media_type(self, upstream_requests):
+        operation = shaped_operation(
+            [
+                ParameterInfo(name='Content-Type', location='header', schema={'type': 'string'}),
+                ParameterInfo(name='email', location='body', schema={'type': 'string'}),
+            ],
+            method='post',
+            request_body=_FORM_BODY,
+        )
+        await register_tool(operation).call({'Content_Type': 'application/json', 'email': 'a'})
+        assert upstream_requests[-1].headers.get_list('content-type') == ['application/x-www-form-urlencoded']
+
+    async def test_no_body_is_sent_without_body_arguments(self, upstream_requests):
+        await register_tool(_form_operation()).call({})
+        request = upstream_requests[-1]
+        assert request.content == b''
+        assert 'content-type' not in request.headers
+
+    async def test_a_get_sends_leftover_expression_keys_in_the_query(self, upstream_requests):
+        operation = shaped_operation([], request='{"page": 2}')
+        await register_tool(operation).call({})
+        assert upstream_requests[-1].url.query == b'page=2'

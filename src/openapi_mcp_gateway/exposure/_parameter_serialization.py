@@ -68,6 +68,30 @@ class UndeclaredQuerySerializer(FormQuerySerializer):
         return super().pairs(name, value, explode=explode)
 
 
+class DeepObjectQuerySerializer(QuerySerializer):
+    """The ``deepObject`` style, which names each property of an object in brackets after the parameter's name.
+
+    OpenAPI defines it one level deep, for an object of primitive values, and always exploded.
+    A nested object or array follows the bracket convention that APIs such as Stripe and Rails read,
+    so ``{"a": {"b": 1}, "c": [2]}`` under ``name`` becomes ``name[a][b]=1&name[c][0]=2``.
+    A lone value outside any object is sent as it is under ``name``.
+    """
+
+    def pairs(self, name: str, value: typing.Any, *, explode: bool) -> list[QueryPair]:
+        if isinstance(value, dict):
+            entries = [(f'{name}[{key}]', item) for key, item in value.items()]
+        elif isinstance(value, list):
+            entries = [(f'{name}[{index}]', item) for index, item in enumerate(value)]
+        else:
+            return [QueryPair(name, _encoded_text(value))]
+        return [
+            pair
+            for entry_name, item in entries
+            if item is not None
+            for pair in self.pairs(entry_name, item, explode=explode)
+        ]
+
+
 def encode_query_string(pairs: typing.Iterable[QueryPair]) -> str:
     """Join ``pairs`` into a query string, without the leading ``?``."""
     return '&'.join(pair.encode() for pair in pairs)

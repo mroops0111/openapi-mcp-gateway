@@ -142,8 +142,15 @@ class UpstreamOperationCall:
         credentials = self._credentials
         # Header names ignore case, so a later source replaces an earlier one's header however either spells it.
         # A credential comes last, so an argument the model fills in never replaces it.
+        # The body's media type goes after the header arguments, so an argument cannot send it as another type.
+        body_headers = {'Content-Type': request.body.media_type} if request.body is not None else {}
         headers = _merge_headers(
-            connection.headers, _trace_context_headers(context), request.headers, auth_headers, credentials.headers
+            connection.headers,
+            _trace_context_headers(context),
+            request.headers,
+            body_headers,
+            auth_headers,
+            credentials.headers,
         )
         cookie_header_name = next((name for name in headers if name.lower() == 'cookie'), 'Cookie')
         cookie = credentials.merged_cookie_header(headers.pop(cookie_header_name, None))
@@ -154,7 +161,7 @@ class UpstreamOperationCall:
             self._method,
             request.path,
             query_string=_with_query_credentials(request.query_string, credentials.query),
-            data=request.body or None,
+            body=request.body,
             headers=headers,
             redacted_query=credentials.query.keys(),
         )

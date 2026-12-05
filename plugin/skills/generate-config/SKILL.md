@@ -75,7 +75,7 @@ Get a machine-readable OpenAPI spec first. Work down this ladder, stop at the fi
 3. **Third-Party Spec.** Only when there is no official spec, look for a well-maintained community spec (a GitHub repo, SwaggerHub). Prefer one that names the upstream version it targets and shows signs of being tested against a live instance. Point `spec:` at its raw URL, or vendor a copy. Tell the user it is community-maintained and unofficial, and always pair it with a `policy.allow` (see Stage 2) so an unvetted spec cannot widen the tool surface past what you intend.
 4. **Synthesize from Docs.** The last resort, only when no official or usable third-party spec exists (some self-hosted or internal APIs). Build a minimal spec covering just the operations the user needs, from the API's HTML reference. Flag it as lower confidence and list every assumption (base URL, auth style, required parameters) for the user to confirm.
 
-Fetch the spec candidate yourself and confirm it parses as OpenAPI before you rely on it.
+Fetch the spec candidate yourself and confirm it parses as OpenAPI before you rely on it. The gateway reads OpenAPI 3 only and refuses a Swagger 2.0 document at startup, so convert one first, for example with `npx swagger2openapi`, and point `spec:` at the converted copy.
 
 Once you have the spec, read its security schemes to fix the auth type and the scheme names credentials are keyed by, and confirm the base URL, before moving on. Never invent a credential value. Reference it as an environment variable, for example `value: ${GITHUB_TOKEN}`.
 
@@ -100,7 +100,7 @@ The JSONata idioms you will use most:
 - `[ results.{ ... } ]` forces a list, because a single-match projection unwraps to one object otherwise.
 - `$merge([$, { ... }])` passes most arguments through and overrides only a few, where `$` is the whole input.
 
-The `request` result routes to the upstream call by its top-level keys. A key whose name matches a `{placeholder}` in the path fills that path segment. A key that names a header parameter becomes that header. Of the rest, each key becomes a JSON body field for `POST` / `PUT` / `PATCH`, or a query parameter for `GET` / `DELETE`. A `null` value is dropped, so an omitted optional friendly argument leaves no trace upstream. To match an upstream that wants a wrapped body, such as `{"issue": {...}}`, nest the fields under that key in the `request` result, for example `{ "issue": { "subject": subject, "project_id": project_id } }`.
+The `request` result routes to the upstream call by its top-level keys. A key whose name matches a `{placeholder}` in the path fills that path segment. A key that names a header parameter becomes that header. Of the rest, each key becomes a body field for `POST` / `PUT` / `PATCH`, sent in the body's media type, or a query parameter for `GET` / `DELETE`. A body with no properties to split, such as an array, is one parameter named `body`, and the `request` result fills it under that key. A `null` value is dropped, so an omitted optional friendly argument leaves no trace upstream. To match an upstream that wants a wrapped body, such as `{"issue": {...}}`, nest the fields under that key in the `request` result, for example `{ "issue": { "subject": subject, "project_id": project_id } }`.
 
 ### Stage 3: Emit and Verify
 

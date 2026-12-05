@@ -66,7 +66,7 @@ These fields name the server and say where its API is.
 |---|---|---|---|
 | `name` | string | required | Letters, digits, `-` and `_`. The mount path defaults to `/{name}`. |
 | `path_prefix` | string | `name` | Mount path, when it should differ from `/{name}` |
-| `spec` | string | required | Path or URL of the OpenAPI document, JSON or YAML. A relative path resolves against the working directory. |
+| `spec` | string | required | Path or URL of the OpenAPI 3 document, JSON or YAML. A Swagger 2.0 document is refused, so convert it first. A relative path resolves against the working directory. |
 | `base_url` | string | from spec | Override the upstream base URL |
 | `timeout` | float | `90` | Upstream HTTP timeout in seconds |
 | `headers` | map | `{}` | Static headers sent on every upstream call, such as an API version. Values take `${ENV_VAR}`, and an unset variable leaves the header out. A header the call itself sends takes precedence. `Authorization` is refused, since it belongs to `auth`. |

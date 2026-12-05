@@ -12,6 +12,7 @@ from openapi_mcp_gateway.openapi import (
     OperationInfo,
     ParameterInfo,
     ParamOverride,
+    RequestBodyInfo,
     ResourceOverride,
     ToolOverride,
 )
@@ -60,6 +61,7 @@ def shaped_operation(
     operation_id: str = 'do_thing',
     summary: str = '',
     unsendable_parameters: collections.abc.Sequence[str] = (),
+    request_body: RequestBodyInfo | None = None,
 ) -> OperationInfo:
     """Build an operation whose ``x-mcp-integration.tool`` carries the given overrides.
 
@@ -83,6 +85,7 @@ def shaped_operation(
         parameters=parameters,
         x_mcp_integration=McpIntegration(tool=tool),
         unsendable_parameters=list(unsendable_parameters),
+        request_body=request_body,
     )
 
 

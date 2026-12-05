@@ -85,13 +85,6 @@ class TestCredentialPlacement:
 
         assert upstream_requests[0].headers.get_list('x-api-key') == ['k']
 
-    async def test_a_swagger_definition_places_its_key(self, tmp_path, upstream_requests):
-        spec = write_board_spec(tmp_path, swagger_definitions=TRELLO_SCHEMES, security=[{'APIKey': [], 'APIToken': []}])
-
-        await _call(_gateway(spec, credentials=TRELLO_CREDENTIALS), 'get_board', {'board_id': 'b1'})
-
-        assert dict(upstream_requests[0].url.params) == {'key': 'the-key', 'token': 'the-token'}
-
 
 class TestSecurityOverrides:
     """A spec that declares no scheme, or a wrong one, is overridden in its own shape."""

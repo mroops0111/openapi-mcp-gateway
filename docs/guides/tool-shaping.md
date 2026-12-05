@@ -121,6 +121,35 @@ A `default` in `params` is sent upstream whenever the model omits the parameter,
 - **Hidden With a Default**: the model never sees the parameter, and every call sends the default, which pins the value.
 - **Hidden Without a Default**: the parameter is dropped and never sent. A hidden path parameter needs a default or a `request` to fill it, or startup fails.
 
+## Request Bodies
+
+A request body reaches the model as parameters, and goes upstream in a media type its operation declares. When it declares several, the gateway sends the first of these:
+
+1. `application/json`
+2. A JSON type with a `+json` suffix, such as `application/merge-patch+json` or `application/vnd.api+json`, sent as JSON under its own name
+3. `application/x-www-form-urlencoded`
+
+Within one of these, a body whose properties can each become a parameter wins over one that cannot. Of two PATCH bodies, a merge patch object is chosen over a JSON Patch array.
+
+- **One Parameter per Property**: an object body with `properties` gives each property a parameter of its own, so `params`, defaults and hidden values reach every field.
+- **The Whole Body as One Parameter**: a body with no properties to split, such as an array or a free-form object, is one parameter named `body`, or `request_body` when another parameter already takes `body`. Its schema is the body's schema, and `params.body` shapes it like any other parameter.
+- **Form Fields**: each field is sent in the `style` its media type's `encoding` declares, `form` or `deepObject`, as Stripe's nested fields are. A field that declares none takes the form defaults, so an array repeats its name and an object goes as JSON.
+- **Other Media Types**: a body in only `multipart/form-data`, `application/octet-stream` or another type is left out, and startup logs a warning. An operation whose required body is left out stays listed, and its calls fail upstream.
+
+To shape one field of a whole body, declare the fields you want the model to fill with `params_strategy: replace` and build the body in `request` under the parameter's name:
+
+```yaml
+operations:
+  patchUser:
+    tool:
+      params_strategy: replace
+      params:
+        id: { type: string, required: true }
+        name: { type: string, required: true }
+      request: |
+        { "id": id, "body": [{ "op": "replace", "path": "/name", "value": name }] }
+```
+
 ## Request and Response Transforms
 
 `request` and `response` are [JSONata](https://jsonata.org/) expressions, both optional and independent. `request` builds the whole upstream request from the arguments, defaults included. `response` reshapes a successful body before it reaches the client.
@@ -137,7 +166,7 @@ operations:
 
 These rules decide where each value goes and what happens when an expression fails.
 
-- **Routing**: a key naming a path placeholder fills the path, and a key naming a header parameter becomes that header. The rest become query parameters for a body-less method, or the JSON body otherwise. A value goes out only if the result carries it.
+- **Routing**: a key naming a path placeholder fills the path, and a key naming a header parameter becomes that header. The rest become query parameters for a body-less method, or body fields otherwise, sent in the body's media type. When the body goes whole, its key is the body's parameter name, and any other key is refused. A value goes out only if the result carries it.
 - **Passthrough**: `$merge([$, { ... }])` forwards the incoming arguments and overrides only the keys you name.
 - **Lists**: wrapping a mapping in `[ ... ]` keeps the result an array even when one item matches.
 - **Errors**: a broken expression fails startup. A runtime failure returns an `isError` result naming the side that broke.

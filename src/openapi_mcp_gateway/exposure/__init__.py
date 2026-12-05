@@ -1,11 +1,24 @@
 from ._bm25 import BM25FIndex, tokenize
 from ._parameter_serialization import (
+    DeepObjectQuerySerializer,
     FormQuerySerializer,
     QuerySerializer,
     UndeclaredQuerySerializer,
     encode_query_string,
 )
 from ._progress import CallProgress
+from ._request_body import (
+    BODY_ENCODERS,
+    BodyEncoder,
+    BodyEncodingError,
+    BodyLayout,
+    EncodedBody,
+    FormBodyEncoder,
+    JsonBodyEncoder,
+    PropertiesBodyLayout,
+    RequestBodyPlan,
+    WholeBodyLayout,
+)
 from ._semantic import SemanticSearchOptions, build_embedder, embeddings_available
 from ._shaping import shape_operation
 from ._shared import (
@@ -33,12 +46,22 @@ from .tool import (
 
 
 __all__ = [
+    'BODY_ENCODERS',
     'BM25FIndex',
+    'BodyEncoder',
+    'BodyEncodingError',
+    'BodyLayout',
     'CallProgress',
+    'DeepObjectQuerySerializer',
     'DynamicOperationTarget',
+    'EncodedBody',
+    'FormBodyEncoder',
     'FormQuerySerializer',
+    'JsonBodyEncoder',
     'MetaToolGenerator',
+    'PropertiesBodyLayout',
     'QuerySerializer',
+    'RequestBodyPlan',
     'ResourceGenerator',
     'SemanticSearchOptions',
     'ToolGenerator',
@@ -48,6 +71,7 @@ __all__ = [
     'UpstreamHttpClient',
     'UpstreamOperationCall',
     'UpstreamSharedHttpClient',
+    'WholeBodyLayout',
     'build_embedder',
     'build_input_schema',
     'build_resource_read_function',

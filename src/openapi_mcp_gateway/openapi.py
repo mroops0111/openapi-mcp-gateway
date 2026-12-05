@@ -1,5 +1,6 @@
 import collections
 import dataclasses
+import itertools
 import json
 import logging
 import pathlib
@@ -56,20 +57,22 @@ _SENDABLE_STYLES = {
     'header': frozenset({'simple'}),
 }
 
-# The OpenAPI 3 name of each Swagger 2.0 OAuth flow.
-_SWAGGER_OAUTH_FLOWS = {
-    'implicit': 'implicit',
-    'password': 'password',
-    'application': 'clientCredentials',
-    'accessCode': 'authorizationCode',
-}
-
 # Whatever ``_distinct`` dedupes, kept as the type it returns.
 _Item = typing.TypeVar('_Item')
 
 # The YAML loader for specs, the libyaml one when PyYAML was built with it.
 # It reads the same documents as the pure Python loader nearly ten times faster, which matters for a spec of megabytes.
 _YAML_LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
+
+
+# The names a whole body's one parameter may take, the first no other parameter of its operation has.
+_WHOLE_BODY_PARAMETER_NAMES = ('body', 'request_body')
+# The characters a parameter name loses on its way to a Python identifier, as ``exposure`` sanitises it.
+_INVALID_IDENTIFIER_CHARS = re.compile(r'[^A-Za-z0-9_]')
+
+
+class UnsupportedSpecVersionError(ValueError):
+    """The document is not OpenAPI 3, the only version the gateway reads."""
 
 
 class ParameterInfo(pydantic.BaseModel):
@@ -106,6 +109,25 @@ class ParameterInfo(pydantic.BaseModel):
     def explode(self) -> bool:
         """The declared ``explode``, or the default of the style, which is true only for ``form``."""
         return self.style == 'form' if self.declared_explode is None else self.declared_explode
+
+
+class RequestBodyInfo(pydantic.BaseModel):
+    """The request body an operation sends, in the one media type the gateway chose among those its spec declares.
+
+    ``encoding`` names how the body's value becomes bytes, the key of its ``BodyEncoder``.
+    ``layout`` says how the tool's parameters carry the value.
+    Under ``properties`` each property of an object body is a ``body`` parameter of its own,
+    and under ``whole`` the one ``body`` parameter named ``parameter`` holds the whole value,
+    for a body with no properties to split, such as an array.
+    """
+
+    model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
+
+    media_type: str
+    encoding: str
+    layout: typing.Literal['properties', 'whole']
+    required: bool = False
+    parameter: str | None = None
 
 
 class ExposedTool(typing.NamedTuple):
@@ -375,6 +397,8 @@ class OperationInfo(pydantic.BaseModel):
     response_media: ResponseMedia | None = None
     # The optional parameters left out of ``parameters``, by spec name, since the gateway cannot send them.
     unsendable_parameters: list[str] = pydantic.Field(default_factory=list)
+    # The body the operation sends, or ``None`` when it declares none the gateway can send.
+    request_body: RequestBodyInfo | None = None
 
     @property
     def tool_exposed(self) -> bool:
@@ -519,6 +543,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
     ``source`` is only used to resolve relative ``servers[].url`` values per OpenAPI 3.0 §4.7.5,
     so pass the original URL or path the document was loaded from when it matters.
     """
+    _check_openapi_version(raw)
     info = raw.get('info', {})
     servers = _resolve_relative_servers(raw.get('servers', []), source)
     security_schemes = _security_schemes(raw)
@@ -531,6 +556,8 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
     # Optional parameters left out because the gateway cannot send them, counted by what stops them.
     unsendable_reason_counts: collections.Counter[str] = collections.Counter()
     operations_with_unsendable_parameters_count = 0
+    # Optional request bodies left out because the gateway cannot send them, counted by their media types.
+    unsendable_body_counts: collections.Counter[str] = collections.Counter()
 
     for path, path_item in raw.get('paths', {}).items():
         if not isinstance(path_item, dict):
@@ -591,28 +618,30 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                     *blocking_parameter,
                 )
                 continue
+
+            request_body_info: RequestBodyInfo | None = None
+            raw_request_body = operation.get('requestBody', {})
+            if '$ref' in raw_request_body:
+                raw_request_body = resolve_ref(raw, raw_request_body['$ref'])
+            if raw_request_body and method in ('post', 'put', 'patch'):
+                body = _parse_request_body(raw, raw_request_body, defs, parameters)
+                if body.info is None and body.required:
+                    # Kept, unlike an operation with a required parameter it cannot send,
+                    # so search still finds an upload whose multipart body a later release may send.
+                    logger.warning(
+                        'Mounting %s %s without its required request body (%s), which the gateway cannot send, '
+                        'so the upstream will refuse its calls',
+                        method.upper(),
+                        path,
+                        body.unsendable_reason,
+                    )
+                elif body.info is None:
+                    unsendable_body_counts[body.unsendable_reason] += 1
+                request_body_info = body.info
+                parameters.extend(body.parameters)
+                unsendable_parameter_names.extend(body.unsendable_fields)
+                unsendable_reason_counts.update(body.unsendable_field_reasons)
             operations_with_unsendable_parameters_count += bool(unsendable_parameter_names)
-
-            request_body = operation.get('requestBody', {})
-            if '$ref' in request_body:
-                request_body = resolve_ref(raw, request_body['$ref'])
-            if request_body and method in ('post', 'put', 'patch'):
-                content = request_body.get('content', {}).get('application/json', {})
-                # The body is split into one parameter per property, so its own root reference is resolved in place.
-                schema = expand_inline(raw, content.get('schema', {}), defs)
-
-                if _declares_object_properties(schema):
-                    required_props = schema.get('required', [])
-                    for prop_name, prop_schema in schema['properties'].items():
-                        parameters.append(
-                            ParameterInfo(
-                                name=prop_name,
-                                location='body',
-                                required=prop_name in required_props,
-                                description=schema_description(prop_schema, defs),
-                                schema=prop_schema,
-                            )
-                        )
 
             operations.append(
                 OperationInfo(
@@ -631,6 +660,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                     },
                     response_media=response_media.build(_success_response_schema(raw, operation)),
                     unsendable_parameters=unsendable_parameter_names,
+                    request_body=request_body_info,
                 )
             )
 
@@ -641,6 +671,14 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
             operations_with_unsendable_parameters_count,
             info.get('title', ''),
             ', '.join(f'{reason} ({count})' for reason, count in unsendable_reason_counts.most_common()),
+        )
+
+    if unsendable_body_counts:
+        logger.warning(
+            'Left out the optional request body of %d operations of "%s", in media types the gateway cannot send: %s',
+            unsendable_body_counts.total(),
+            info.get('title', ''),
+            ', '.join(f'{reason} ({count})' for reason, count in unsendable_body_counts.most_common()),
         )
 
     return OpenAPISpec(
@@ -889,6 +927,210 @@ def _declares_object_properties(schema: dict[str, typing.Any]) -> bool:
     return schema_type == 'object'
 
 
+def _is_object_schema(schema: dict[str, typing.Any]) -> bool:
+    """Whether ``schema`` describes an object, by its ``type``, or by object keywords where it declares none."""
+    schema_type = schema.get('type')
+    if schema_type is None:
+        return any(keyword in schema for keyword in ('properties', 'additionalProperties', 'patternProperties'))
+    if isinstance(schema_type, list):
+        return 'object' in schema_type
+    return schema_type == 'object'
+
+
+@dataclasses.dataclass(frozen=True)
+class _BodyMediaFamily:
+    """Request body media types the gateway can send, which one ``BodyEncoder`` turns into bytes.
+
+    ``carries_whole`` tells whether a value of a schema can be sent as the whole body,
+    for a body with no properties to split into parameters.
+    ``field_styles`` are the ``style`` values the media type's ``encoding`` may give a property (OpenAPI 3.1.1 §4.8.15),
+    and is empty where ``encoding`` does not apply.
+    """
+
+    encoding: str
+    matches: typing.Callable[[str], bool]
+    carries_whole: typing.Callable[[dict[str, typing.Any]], bool]
+    field_styles: frozenset[str] = frozenset()
+
+
+# The request body media types the gateway can send, best first.
+# JSON comes first, since it keeps the types and nesting a form flattens to text,
+# and so an operation that also declares a form body keeps the JSON one it always sent.
+# The generic ``application/json`` comes before a ``+json`` type, whose meaning is narrower, such as a JSON Patch.
+# A new media type is a family here and a ``BodyEncoder`` of its ``encoding`` in ``exposure/_body_encoding.py``.
+_BODY_MEDIA_FAMILIES = (
+    _BodyMediaFamily('json', lambda media_type: media_type == 'application/json', lambda schema: True),
+    _BodyMediaFamily('json', lambda media_type: media_type.endswith('+json'), lambda schema: True),
+    _BodyMediaFamily(
+        'form',
+        lambda media_type: media_type == 'application/x-www-form-urlencoded',
+        _is_object_schema,
+        frozenset({'form', 'deepObject'}),
+    ),
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class _ParsedRequestBody:
+    """What ``_parse_request_body`` made of one operation's request body.
+
+    ``info`` is ``None`` when no declared media type can be sent, which ``unsendable_reason`` then names.
+    ``unsendable_fields`` are the optional properties left out, since the gateway cannot send their style,
+    and ``unsendable_field_reasons`` those styles, one per property.
+    """
+
+    required: bool
+    info: RequestBodyInfo | None = None
+    parameters: list[ParameterInfo] = dataclasses.field(default_factory=list)
+    unsendable_reason: str = ''
+    unsendable_fields: list[str] = dataclasses.field(default_factory=list)
+    unsendable_field_reasons: list[str] = dataclasses.field(default_factory=list)
+
+
+def _body_media_rank(media_type: str) -> int | None:
+    """The index of the first family in ``_BODY_MEDIA_FAMILIES`` that sends ``media_type``, or ``None``."""
+    normalized = media_type.partition(';')[0].strip().lower()
+    return next((rank for rank, family in enumerate(_BODY_MEDIA_FAMILIES) if family.matches(normalized)), None)
+
+
+def _parse_request_body(
+    raw: dict[str, typing.Any],
+    request_body: dict[str, typing.Any],
+    defs: dict[str, dict[str, typing.Any]],
+    other_parameters: list[ParameterInfo],
+) -> _ParsedRequestBody:
+    """Choose the media type a request body is sent in, and the parameters that carry it.
+
+    The declared media types are tried by their family's place in ``_BODY_MEDIA_FAMILIES``,
+    and in the spec's order within one family.
+    Within a family, a body whose properties can each become a parameter wins,
+    so shaping and policy reach each field, and otherwise one that can go whole as a single parameter.
+    ``other_parameters`` are the operation's path, query and header parameters,
+    whose names the whole body's parameter must not take.
+    """
+    required = bool(request_body.get('required', False))
+    content = request_body.get('content', {})
+    if not isinstance(content, dict):
+        content = {}
+    candidates = sorted(
+        (rank, index, media_type, media)
+        for index, (media_type, media) in enumerate(content.items())
+        if isinstance(media, dict) and (rank := _body_media_rank(media_type)) is not None
+    )
+    for rank, group in itertools.groupby(candidates, key=lambda candidate: candidate[0]):
+        family = _BODY_MEDIA_FAMILIES[rank]
+        # The body may be split into one parameter per property, so its own root reference is resolved in place.
+        schemas = [
+            (media_type, media, expand_inline(raw, media.get('schema', {}), defs)) for _, _, media_type, media in group
+        ]
+        for media_type, media, schema in schemas:
+            if _declares_object_properties(schema):
+                return _properties_body(family, media_type, media, schema, defs, required)
+        for media_type, _, schema in schemas:
+            if family.carries_whole(schema):
+                return _whole_body(family, media_type, schema, request_body, defs, required, other_parameters)
+    declared = ', '.join(content) or 'no media type'
+    return _ParsedRequestBody(required=required, unsendable_reason=declared)
+
+
+def _properties_body(
+    family: _BodyMediaFamily,
+    media_type: str,
+    media: dict[str, typing.Any],
+    schema: dict[str, typing.Any],
+    defs: dict[str, dict[str, typing.Any]],
+    required: bool,
+) -> _ParsedRequestBody:
+    """A body split into one ``body`` parameter per property, each with the style its ``encoding`` declares."""
+    encodings = media.get('encoding', {}) if family.field_styles else {}
+    required_properties = schema.get('required', [])
+    parameters: list[ParameterInfo] = []
+    unsendable_fields: list[str] = []
+    unsendable_field_reasons: list[str] = []
+    for property_name, property_schema in schema['properties'].items():
+        encoding = encodings.get(property_name, {}) if isinstance(encodings, dict) else {}
+        parameter = ParameterInfo(
+            name=property_name,
+            location='body',
+            required=property_name in required_properties,
+            description=schema_description(property_schema, defs),
+            schema=property_schema,
+            declared_style=encoding.get('style') if isinstance(encoding, dict) else None,
+            declared_explode=encoding.get('explode') if isinstance(encoding, dict) else None,
+        )
+        if parameter.declared_style is None or parameter.declared_style in family.field_styles:
+            parameters.append(parameter)
+        elif parameter.required:
+            return _ParsedRequestBody(
+                required=required,
+                unsendable_reason=f'{media_type} property {property_name} in style {parameter.declared_style}',
+            )
+        else:
+            unsendable_fields.append(property_name)
+            unsendable_field_reasons.append(parameter.declared_style)
+    info = RequestBodyInfo(media_type=media_type, encoding=family.encoding, layout='properties', required=required)
+    return _ParsedRequestBody(
+        required=required,
+        info=info,
+        parameters=parameters,
+        unsendable_fields=unsendable_fields,
+        unsendable_field_reasons=unsendable_field_reasons,
+    )
+
+
+def _whole_body(
+    family: _BodyMediaFamily,
+    media_type: str,
+    schema: dict[str, typing.Any],
+    request_body: dict[str, typing.Any],
+    defs: dict[str, dict[str, typing.Any]],
+    required: bool,
+    other_parameters: list[ParameterInfo],
+) -> _ParsedRequestBody:
+    """A body sent whole as the value of one ``body`` parameter, named by the first free ``_WHOLE_BODY_PARAMETER_NAMES``."""
+    taken = {name for parameter in other_parameters for name in (parameter.name, _identifier(parameter.name))}
+    name = next((name for name in _WHOLE_BODY_PARAMETER_NAMES if name not in taken), None)
+    if name is None:
+        names = ' and '.join(_WHOLE_BODY_PARAMETER_NAMES)
+        return _ParsedRequestBody(
+            required=required, unsendable_reason=f'{media_type}, whose parameter names {names} are taken'
+        )
+    parameter = ParameterInfo(
+        name=name,
+        location='body',
+        required=required,
+        description=request_body.get('description') or schema_description(schema, defs),
+        schema=schema,
+    )
+    info = RequestBodyInfo(
+        media_type=media_type, encoding=family.encoding, layout='whole', required=required, parameter=name
+    )
+    return _ParsedRequestBody(required=required, info=info, parameters=[parameter])
+
+
+def _identifier(name: str) -> str:
+    """``name`` with every character a Python identifier cannot hold replaced, as ``exposure`` sanitises it."""
+    return _INVALID_IDENTIFIER_CHARS.sub('_', name)
+
+
+def _check_openapi_version(raw: dict[str, typing.Any]) -> None:
+    """Refuse a document that declares a version other than OpenAPI 3, which is all the gateway reads.
+
+    A Swagger 2.0 document would otherwise load without its servers, parameter types or form fields.
+    A document that declares no version at all is read as OpenAPI 3.
+    """
+    convert = 'Convert it to OpenAPI 3 first, such as with swagger2openapi or https://converter.swagger.io.'
+    if 'swagger' in raw:
+        raise UnsupportedSpecVersionError(
+            f'The spec is Swagger {raw["swagger"]}, and the gateway reads OpenAPI 3 only. {convert}'
+        )
+    version = raw.get('openapi')
+    if version is not None and not str(version).startswith('3.'):
+        raise UnsupportedSpecVersionError(
+            f'The spec declares OpenAPI {version}, and the gateway reads OpenAPI 3 only. {convert}'
+        )
+
+
 def _unsendable_reason(raw_parameter: dict[str, typing.Any], parameter: ParameterInfo) -> str | None:
     """Return what keeps the gateway from sending a parameter, or ``None`` when it can send it.
 
@@ -1133,28 +1375,5 @@ def _resolve_relative_servers(servers: list[dict[str, typing.Any]], source: str 
 
 
 def _security_schemes(raw: dict[str, typing.Any]) -> dict[str, typing.Any]:
-    """The document's security schemes in the OpenAPI 3 shape, whichever version declares them.
-
-    Swagger 2.0 declares them under ``securityDefinitions`` and spells two of them differently,
-    so each is rewritten as OpenAPI 3 has it.
-    A scheme under ``components.securitySchemes`` wins over one of the same name, which is how a config override lands.
-    """
-    definitions = raw.get('securityDefinitions', {})
-    converted = {
-        name: _security_scheme_from_swagger(definition)
-        for name, definition in definitions.items()
-        if isinstance(definition, dict)
-    }
-    return {**converted, **raw.get('components', {}).get('securitySchemes', {})}
-
-
-def _security_scheme_from_swagger(definition: dict[str, typing.Any]) -> dict[str, typing.Any]:
-    """One Swagger 2.0 security definition as the OpenAPI 3 security scheme it stands for."""
-    scheme_type = definition.get('type')
-    if scheme_type == 'basic':
-        return {'type': 'http', 'scheme': 'basic'}
-    if scheme_type == 'oauth2':
-        flow_name = _SWAGGER_OAUTH_FLOWS.get(definition.get('flow', ''))
-        flow = {key: definition[key] for key in ('authorizationUrl', 'tokenUrl', 'scopes') if key in definition}
-        return {'type': 'oauth2', 'flows': {flow_name: flow} if flow_name else {}}
-    return definition
+    """The document's security schemes, under ``components.securitySchemes``, where a config override also lands."""
+    return dict(raw.get('components', {}).get('securitySchemes', {}))

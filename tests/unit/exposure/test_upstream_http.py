@@ -11,6 +11,7 @@ from mcp.server.mcpserver import Context
 
 from openapi_mcp_gateway.auth.upstream.resolver import UpstreamAuthResolver
 from openapi_mcp_gateway.exposure import (
+    EncodedBody,
     ToolGenerator,
     UpstreamBinaryBody,
     UpstreamConnection,
@@ -40,6 +41,40 @@ async def test_json_response_parsed():
         result = await client.request('GET', '/product/1')
 
     assert result == {'id': 1, 'name': 'tote'}
+
+
+@pytest.mark.parametrize(
+    ('headers', 'expected'),
+    [(None, 'application/x-www-form-urlencoded'), ({'content-type': 'text/plain'}, 'text/plain')],
+)
+async def test_a_body_goes_under_its_media_type_unless_a_header_names_one(headers, expected):
+    """The encoded bytes go out as they are, and the body names its ``Content-Type`` when the caller gives none."""
+    sent: list[httpx.Request] = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(204)
+
+    async with _client_with_handler(handler) as client:
+        await client.request(
+            'POST', '/things', body=EncodedBody(b'a=1', 'application/x-www-form-urlencoded'), headers=headers
+        )
+
+    assert sent[0].content == b'a=1'
+    assert sent[0].headers.get_list('content-type') == [expected]
+
+
+async def test_a_get_sends_no_body():
+    sent: list[httpx.Request] = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(204)
+
+    async with _client_with_handler(handler) as client:
+        await client.request('GET', '/things', body=EncodedBody(b'a=1', 'application/x-www-form-urlencoded'))
+
+    assert sent[0].content == b''
 
 
 @pytest.mark.parametrize('content_type', ['application/geo+json', 'application/problem+json; charset=utf-8'])
