@@ -5,6 +5,8 @@ import pytest
 import yaml
 
 from openapi_mcp_gateway.openapi import (
+    RequestBodyInfo,
+    UnsupportedSpecVersionError,
     expand_inline,
     expand_schema,
     load_spec,
@@ -384,12 +386,12 @@ class TestRequestBodyDetection:
         assert self._body_param_names({'properties': {'query_suite': {'type': 'string'}}}) == {'query_suite'}
 
     def test_non_object_type_wins_over_properties(self):
-        """A declared non-object type is respected, so a malformed fragment leaks no body parameters."""
-        assert self._body_param_names({'type': 'string', 'properties': {'name': {'type': 'string'}}}) == set()
+        """A declared non-object type is respected, so the body goes whole rather than leaking its properties."""
+        assert self._body_param_names({'type': 'string', 'properties': {'name': {'type': 'string'}}}) == {'body'}
 
     def test_body_without_properties(self):
-        """A free-form body declares no fields, so it contributes no body parameters."""
-        assert self._body_param_names({'type': 'object'}) == set()
+        """A free-form body declares no fields to split, so one parameter carries it whole."""
+        assert self._body_param_names({'type': 'object'}) == {'body'}
 
     def test_required_flag_survives_the_union_type(self):
         """``required`` is read off the same schema, so it still marks fields on a nullable body."""
@@ -568,50 +570,258 @@ class TestParseSpec:
         assert 'oauth2' in self.spec.security_schemes
 
 
-class TestSwaggerSecurityDefinitions:
-    """A Swagger 2.0 document declares its schemes under ``securityDefinitions``, read as OpenAPI 3 has them."""
+def _body_operation(
+    content: dict[str, typing.Any],
+    *,
+    required: bool = False,
+    parameters: list[dict[str, typing.Any]] | None = None,
+    method: str = 'post',
+) -> dict[str, typing.Any]:
+    """A spec whose one operation declares a request body of ``content``, keyed by media type."""
+    operation: dict[str, typing.Any] = {
+        'operationId': 'sendThing',
+        'requestBody': {'content': content, 'required': required},
+        'responses': {'200': {'description': 'ok'}},
+    }
+    if parameters is not None:
+        operation['parameters'] = parameters
+    return {'openapi': '3.1.0', 'info': {'title': 'Bodies', 'version': '1'}, 'paths': {'/things': {method: operation}}}
 
-    def test_api_key_is_read_as_declared(self):
-        spec = parse_spec(
-            {'swagger': '2.0', 'securityDefinitions': {'key': {'type': 'apiKey', 'in': 'query', 'name': 'key'}}}
+
+def _object(**properties: typing.Any) -> dict[str, typing.Any]:
+    return {'type': 'object', 'properties': {name: {'type': kind} for name, kind in properties.items()}}
+
+
+class TestRequestBodyMediaTypes:
+    """The body is sent in one media type the gateway chooses among those the operation declares."""
+
+    @staticmethod
+    def _parsed(raw: dict[str, typing.Any]):
+        return parse_spec(raw).operations[0]
+
+    def test_a_form_body_becomes_body_parameters(self):
+        operation = self._parsed(
+            _body_operation({'application/x-www-form-urlencoded': {'schema': _object(email='string')}})
         )
-        assert spec.security_schemes == {'key': {'type': 'apiKey', 'in': 'query', 'name': 'key'}}
+        assert [parameter.name for parameter in operation.parameters] == ['email']
+        assert operation.request_body == RequestBodyInfo(
+            media_type='application/x-www-form-urlencoded', encoding='form', layout='properties'
+        )
 
-    def test_basic_becomes_http_basic(self):
-        spec = parse_spec({'swagger': '2.0', 'securityDefinitions': {'basic': {'type': 'basic'}}})
-        assert spec.security_schemes == {'basic': {'type': 'http', 'scheme': 'basic'}}
+    def test_json_wins_over_a_form_declared_first(self):
+        """An operation that declared both keeps sending the JSON body it always sent."""
+        operation = self._parsed(
+            _body_operation(
+                {
+                    'application/x-www-form-urlencoded': {'schema': _object(form_field='string')},
+                    'application/json': {'schema': _object(json_field='string')},
+                }
+            )
+        )
+        assert operation.request_body is not None
+        assert operation.request_body.encoding == 'json'
+        assert [parameter.name for parameter in operation.parameters] == ['json_field']
 
-    def test_oauth2_flow_is_renamed_into_flows(self):
-        definition = {
-            'type': 'oauth2',
-            'flow': 'accessCode',
-            'authorizationUrl': 'https://auth.example.com/authorize',
-            'tokenUrl': 'https://auth.example.com/token',
-            'scopes': {'read': 'Read'},
-        }
-        spec = parse_spec({'swagger': '2.0', 'securityDefinitions': {'oauth': definition}})
-        assert spec.security_schemes == {
-            'oauth': {
-                'type': 'oauth2',
-                'flows': {
-                    'authorizationCode': {
-                        'authorizationUrl': 'https://auth.example.com/authorize',
-                        'tokenUrl': 'https://auth.example.com/token',
-                        'scopes': {'read': 'Read'},
-                    }
+    def test_plain_json_wins_over_a_json_suffix(self):
+        operation = self._parsed(
+            _body_operation(
+                {
+                    'application/vnd.api+json': {'schema': _object(a='string')},
+                    'application/json': {'schema': _object(b='string')},
+                }
+            )
+        )
+        assert operation.request_body is not None
+        assert operation.request_body.media_type == 'application/json'
+
+    def test_a_json_suffix_is_sent_as_json_under_its_own_name(self):
+        operation = self._parsed(_body_operation({'application/merge-patch+json': {'schema': _object(name='string')}}))
+        assert operation.request_body == RequestBodyInfo(
+            media_type='application/merge-patch+json', encoding='json', layout='properties'
+        )
+
+    def test_media_type_parameters_and_case_are_ignored_when_choosing(self):
+        operation = self._parsed(
+            _body_operation({'Application/JSON; charset=utf-8': {'schema': _object(name='string')}})
+        )
+        assert operation.request_body is not None
+        assert operation.request_body.media_type == 'Application/JSON; charset=utf-8'
+        assert operation.request_body.encoding == 'json'
+
+    def test_a_splittable_body_wins_within_one_family(self):
+        """A JSON Patch array declared first loses to a merge patch object, whose fields each become a parameter."""
+        patch = {'type': 'array', 'items': {'type': 'object'}}
+        operation = self._parsed(
+            _body_operation(
+                {
+                    'application/json-patch+json': {'schema': patch},
+                    'application/merge-patch+json': {'schema': _object(name='string')},
                 },
-            }
-        }
-
-    def test_components_scheme_wins_over_a_definition_of_the_same_name(self):
-        spec = parse_spec(
-            {
-                'swagger': '2.0',
-                'securityDefinitions': {'key': {'type': 'apiKey', 'in': 'query', 'name': 'key'}},
-                'components': {'securitySchemes': {'key': {'type': 'apiKey', 'in': 'header', 'name': 'X-Key'}}},
-            }
+                method='patch',
+            )
         )
-        assert spec.security_schemes == {'key': {'type': 'apiKey', 'in': 'header', 'name': 'X-Key'}}
+        assert operation.request_body is not None
+        assert operation.request_body.media_type == 'application/merge-patch+json'
+
+    def test_an_array_body_goes_whole(self):
+        schema = {'type': 'array', 'items': {'type': 'string'}}
+        operation = self._parsed(_body_operation({'application/json': {'schema': schema}}, required=True))
+        assert operation.request_body == RequestBodyInfo(
+            media_type='application/json', encoding='json', layout='whole', required=True, parameter='body'
+        )
+        [parameter] = operation.parameters
+        assert (parameter.name, parameter.location, parameter.required, parameter.schema_) == (
+            'body',
+            'body',
+            True,
+            schema,
+        )
+
+    def test_the_whole_body_takes_the_request_body_description(self):
+        raw = _body_operation({'application/json': {'schema': {'type': 'array'}}})
+        raw['paths']['/things']['post']['requestBody']['description'] = 'The patch operations.'
+        assert self._parsed(raw).parameters[0].description == 'The patch operations.'
+
+    def test_the_whole_body_avoids_a_taken_name(self):
+        parameters = [{'name': 'body', 'in': 'query', 'schema': {'type': 'string'}}]
+        operation = self._parsed(
+            _body_operation({'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
+        )
+        assert operation.request_body is not None
+        assert operation.request_body.parameter == 'request_body'
+
+    def test_a_whole_body_with_no_free_name_is_left_out(self, caplog):
+        parameters = [
+            {'name': 'body', 'in': 'query', 'schema': {'type': 'string'}},
+            {'name': 'request-body', 'in': 'header', 'schema': {'type': 'string'}},
+        ]
+        with caplog.at_level('WARNING'):
+            operation = self._parsed(
+                _body_operation({'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
+            )
+        assert operation.request_body is None
+        assert 'parameter names body and request_body are taken' in caplog.text
+
+    def test_a_form_body_goes_whole_only_as_an_object(self, caplog):
+        free_form = self._parsed(
+            _body_operation(
+                {'application/x-www-form-urlencoded': {'schema': {'type': 'object', 'additionalProperties': True}}}
+            )
+        )
+        assert free_form.request_body is not None
+        assert free_form.request_body.layout == 'whole'
+        with caplog.at_level('WARNING'):
+            array = self._parsed(_body_operation({'application/x-www-form-urlencoded': {'schema': {'type': 'array'}}}))
+        assert array.request_body is None
+
+    @pytest.mark.parametrize(
+        ('schema', 'whole'),
+        [
+            ({'additionalProperties': {'type': 'string'}}, True),
+            ({'type': ['object', 'null']}, True),
+            ({'type': ['array', 'null']}, False),
+            ({'oneOf': [{'type': 'object'}, {'type': 'array'}]}, False),
+        ],
+    )
+    def test_a_form_body_is_an_object_by_type_or_by_object_keywords(self, schema, whole):
+        operation = self._parsed(_body_operation({'application/x-www-form-urlencoded': {'schema': schema}}))
+        assert (operation.request_body is not None) is whole
+
+    def test_a_required_body_it_cannot_send_is_mounted_with_a_warning(self, caplog):
+        """Kept as before, so search still finds it, and warned about, since its calls fail upstream."""
+        with caplog.at_level('WARNING'):
+            spec = parse_spec(
+                _body_operation({'multipart/form-data': {'schema': _object(file='string')}}, required=True)
+            )
+        [operation] = spec.operations
+        assert operation.request_body is None
+        assert operation.parameters == []
+        assert 'Mounting POST /things without its required request body (multipart/form-data)' in caplog.text
+
+    def test_an_optional_body_it_cannot_send_is_left_out_and_counted(self, caplog):
+        with caplog.at_level('WARNING'):
+            operation = self._parsed(_body_operation({'text/plain': {'schema': {'type': 'string'}}}))
+        assert operation.request_body is None
+        assert operation.parameters == []
+        assert 'Left out the optional request body of 1 operations of "Bodies"' in caplog.text
+        assert 'text/plain (1)' in caplog.text
+
+    def test_a_body_on_a_get_is_ignored(self):
+        operation = self._parsed(
+            _body_operation({'application/json': {'schema': _object(name='string')}}, method='get')
+        )
+        assert operation.request_body is None
+        assert operation.parameters == []
+
+
+class TestFormFieldEncoding:
+    """A form body's ``encoding`` gives each property the style it is sent in."""
+
+    @staticmethod
+    def _form_parameters(encoding: dict[str, typing.Any], *, required: list[str] | None = None):
+        schema = {
+            'type': 'object',
+            'properties': {'metadata': {'type': 'object'}, 'expand': {'type': 'array'}, 'name': {'type': 'string'}},
+            'required': required or [],
+        }
+        raw = _body_operation(
+            {'application/x-www-form-urlencoded': {'schema': schema, 'encoding': encoding}}, required=bool(required)
+        )
+        return parse_spec(raw).operations
+
+    def test_a_declared_style_and_explode_are_kept(self):
+        [operation] = self._form_parameters({'metadata': {'style': 'deepObject', 'explode': True}})
+        metadata = next(parameter for parameter in operation.parameters if parameter.name == 'metadata')
+        assert (metadata.declared_style, metadata.declared_explode) == ('deepObject', True)
+
+    def test_a_property_without_encoding_declares_no_style(self):
+        [operation] = self._form_parameters({})
+        assert all(parameter.declared_style is None for parameter in operation.parameters)
+
+    def test_an_optional_property_in_a_style_it_cannot_send_is_left_out(self, caplog):
+        with caplog.at_level('WARNING'):
+            [operation] = self._form_parameters({'expand': {'style': 'pipeDelimited'}})
+        assert [parameter.name for parameter in operation.parameters] == ['metadata', 'name']
+        assert operation.unsendable_parameters == ['expand']
+        assert 'pipeDelimited (1)' in caplog.text
+
+    def test_a_required_property_in_a_style_it_cannot_send_leaves_the_body_out(self, caplog):
+        with caplog.at_level('WARNING'):
+            [operation] = self._form_parameters({'expand': {'style': 'pipeDelimited'}}, required=['expand'])
+        assert operation.request_body is None
+        assert 'property expand in style pipeDelimited' in caplog.text
+
+    def test_json_bodies_ignore_encoding(self):
+        """``encoding`` applies to form and multipart bodies only (OpenAPI 3.1.1 §4.8.15)."""
+        raw = _body_operation(
+            {'application/json': {'schema': _object(name='string'), 'encoding': {'name': {'style': 'pipeDelimited'}}}}
+        )
+        [parameter] = parse_spec(raw).operations[0].parameters
+        assert parameter.declared_style is None
+
+
+class TestSpecVersion:
+    """Only OpenAPI 3 is read, and a document of another version is refused rather than half loaded."""
+
+    def test_swagger_2_is_refused_with_a_way_out(self):
+        with pytest.raises(UnsupportedSpecVersionError, match=r'Swagger 2\.0.*OpenAPI 3 only.*Convert it'):
+            parse_spec({'swagger': '2.0', 'paths': {}})
+
+    def test_a_version_other_than_3_is_refused(self):
+        with pytest.raises(UnsupportedSpecVersionError, match=r'OpenAPI 4\.0\.0'):
+            parse_spec({'openapi': '4.0.0', 'paths': {}})
+
+    @pytest.mark.parametrize('version', ['3.0.3', '3.1.0', '3.2.0'])
+    def test_openapi_3_is_read(self, version):
+        assert parse_spec({'openapi': version, 'paths': {}}).operations == []
+
+    def test_a_document_without_a_version_is_read_as_openapi_3(self):
+        assert parse_spec({'paths': {}}).operations == []
+
+    def test_swagger_security_definitions_are_not_read(self):
+        """Without ``swagger``, a stray ``securityDefinitions`` is not OpenAPI 3, so it declares no scheme."""
+        spec = parse_spec({'openapi': '3.1.0', 'securityDefinitions': {'key': {'type': 'apiKey'}}, 'paths': {}})
+        assert spec.security_schemes == {}
 
 
 class TestUnnamedParameters:
@@ -653,7 +863,7 @@ class TestParameterStyle:
         )
 
     @staticmethod
-    def _unsendable_parameter(name: str, style: str = 'deepObject', **fields: typing.Any) -> dict:
+    def _unsendable_parameter(name: str, style: str = 'spaceDelimited', **fields: typing.Any) -> dict:
         return {'name': name, 'in': 'query', 'style': style, 'schema': {'type': 'object'}, **fields}
 
     @pytest.mark.parametrize(
@@ -665,6 +875,19 @@ class TestParameterStyle:
         kept_parameter = parse_spec(self._operation_spec(parameter)).operations[0].parameters[1]
         assert (kept_parameter.name, kept_parameter.style, kept_parameter.explode) == ('fields', 'form', explode)
 
+    def test_a_deep_object_query_parameter_is_kept(self):
+        """``deepObject`` is sent in brackets, as Stripe's ``expand`` and ``created`` are."""
+        parameter = {
+            'name': 'created',
+            'in': 'query',
+            'style': 'deepObject',
+            'explode': True,
+            'schema': {'type': 'object'},
+        }
+        operation = parse_spec(self._operation_spec(parameter)).operations[0]
+        assert [(kept.name, kept.style) for kept in operation.parameters] == [('id', 'form'), ('created', 'deepObject')]
+        assert operation.unsendable_parameters == []
+
     @pytest.mark.parametrize('location', ['path', 'header'])
     def test_path_and_header_default_to_simple_which_does_not_explode(self, location):
         """``simple``, the path and header default, has ``explode`` false."""
@@ -675,7 +898,7 @@ class TestParameterStyle:
     @pytest.mark.parametrize(
         'parameter',
         [
-            _unsendable_parameter('filter', 'deepObject'),
+            _unsendable_parameter('filter', 'spaceDelimited'),
             _unsendable_parameter('filter', 'pipeDelimited'),
             {'name': 'filter', 'in': 'query', 'content': {'application/json': {'schema': {'type': 'object'}}}},
             {'name': 'filter', 'in': 'header', 'content': {'application/json': {'schema': {'type': 'object'}}}},
@@ -696,7 +919,7 @@ class TestParameterStyle:
         )
         assert [operation.operation_id for operation in parse_spec(raw).operations] == ['listRefunds']
         assert caplog.messages == [
-            'Skipping GET /things: the gateway cannot send its required query parameter created (deepObject)'
+            'Skipping GET /things: the gateway cannot send its required query parameter created (spaceDelimited)'
         ]
 
     @pytest.mark.parametrize(
@@ -730,7 +953,7 @@ class TestParameterStyle:
         parse_spec(raw)
         assert caplog.messages == [
             'Left out 6 optional parameters in 2 operations of "Test API", which the gateway cannot send: '
-            'deepObject (4), pipeDelimited (2)'
+            'spaceDelimited (4), pipeDelimited (2)'
         ]
 
 

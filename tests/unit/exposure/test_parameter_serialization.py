@@ -3,6 +3,7 @@ import typing
 import pytest
 
 from openapi_mcp_gateway.exposure import (
+    DeepObjectQuerySerializer,
     FormQuerySerializer,
     QuerySerializer,
     UndeclaredQuerySerializer,
@@ -79,6 +80,28 @@ class TestUndeclared:
     def test_value(self, value, expected):
         """An array repeats the key, and an object keeps its key as one JSON value."""
         assert _query_string(UndeclaredQuerySerializer(), value, explode=True, name='created') == expected
+
+
+class TestDeepObject:
+    """``deepObject``, an object's properties in brackets, nested by the convention Stripe and Rails read."""
+
+    @pytest.mark.parametrize(
+        ('value', 'expected'),
+        [
+            ({'city': 'Taipei', 'zip': 100}, 'address%5Bcity%5D=Taipei&address%5Bzip%5D=100'),
+            ({'a': {'b': True}}, 'address%5Ba%5D%5Bb%5D=true'),
+            (['x', 'y'], 'address%5B0%5D=x&address%5B1%5D=y'),
+            ({'items': [{'price': 'p1'}]}, 'address%5Bitems%5D%5B0%5D%5Bprice%5D=p1'),
+            ({'city': None, 'zip': 1}, 'address%5Bzip%5D=1'),
+            ({'note': 'a&b=c'}, 'address%5Bnote%5D=a%26b%3Dc'),
+            ('', 'address='),
+            ({}, ''),
+            ([], ''),
+        ],
+    )
+    def test_value(self, value, expected):
+        """Each leaf is one pair named by its path, ``None`` sends nothing, and a lone value goes as it is."""
+        assert _query_string(DeepObjectQuerySerializer(), value, explode=True, name='address') == expected
 
 
 def _query_string(serializer: QuerySerializer, value: typing.Any, *, explode: bool, name: str = 'opt_fields') -> str:

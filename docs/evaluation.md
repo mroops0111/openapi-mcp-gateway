@@ -112,7 +112,7 @@ These limits apply before you cite a number.
 - **Self-Authored Data**: Claude wrote the tasks, and Claude running the generate-config skill wrote the generated configs. Both may be phrased the way a Claude model expects to read them.
 - **One Annotator Model**: two instances of one Claude model judged the search requests, so their agreement says less than two independent annotators would.
 - **Well-Known APIs**: models have likely seen GitHub's and Stripe's documentation in training, so a model may reach an operation from memory.
-- **Synthetic Upstreams**: replayed responses are plausible, not real, and Stripe's form-encoded writes reach the model with no body fields.
+- **Synthetic Upstreams**: replayed responses are plausible, not real. The published runs predate form body support, so Stripe's form-encoded writes reached the model with no body fields.
 
 ## Measuring Your Own Config
 

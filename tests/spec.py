@@ -95,7 +95,6 @@ def write_board_spec(
     tmp_path: pathlib.Path,
     *,
     schemes: dict[str, typing.Any] | None = None,
-    swagger_definitions: dict[str, typing.Any] | None = None,
     security: list[dict[str, list[str]]] | None = None,
     operations: dict[str, list[dict[str, list[str]]]] | None = None,
 ) -> pathlib.Path:
@@ -122,8 +121,6 @@ def write_board_spec(
     }
     if schemes is not None:
         document['components'] = {'securitySchemes': schemes}
-    if swagger_definitions is not None:
-        document['securityDefinitions'] = swagger_definitions
     if security is not None:
         document['security'] = security
     path = tmp_path / 'boards.json'
