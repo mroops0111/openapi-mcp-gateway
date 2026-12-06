@@ -30,7 +30,7 @@ class EncodedBody:
 
 
 class BodyEncodingError(ValueError):
-    """A body value its media type cannot carry, such as an array for a form."""
+    """A body that cannot be built or sent, such as an array for a form, or a field that would override another."""
 
 
 class BodyEncoder(abc.ABC):
@@ -64,9 +64,12 @@ class JsonBodyEncoder(BodyEncoder):
 class FormBodyEncoder(BodyEncoder):
     """``application/x-www-form-urlencoded``, the ``name=value`` pairs of a query string (OpenAPI 3.1.1 §4.8.15).
 
-    A property whose ``encoding`` declares a style is sent in it, ``form`` or ``deepObject``.
-    One that declares none takes the media type's defaults,
+    A property whose ``encoding`` declares ``style`` or ``explode`` is sent in its style, ``form`` or ``deepObject``,
+    since declaring ``explode`` alone makes the style ``form`` (§4.8.15.1).
+    One that declares neither takes the media type's defaults,
     which repeat an array's name for each item and send an object as JSON, as an undeclared query key does.
+    An exploded ``form`` object spreads into its own property names,
+    so one that names another field is refused rather than allowed to override it.
     """
 
     # The serializer behind each style a property may declare.
@@ -80,14 +83,28 @@ class FormBodyEncoder(BodyEncoder):
     def encode(self, value: typing.Any) -> EncodedBody:
         if not isinstance(value, dict):
             raise BodyEncodingError(f'A {self._media_type} body is an object of fields, not {type(value).__name__}.')
-        pairs = [pair for name, item in value.items() if item is not None for pair in self._pairs(name, item)]
+        field_names = {*self._fields, *value}
+        pairs: list[QueryPair] = []
+        overriding_properties: list[str] = []
+        for name, item in value.items():
+            if item is None:
+                continue
+            for pair in self._pairs(name, item):
+                if pair.name != name and pair.name in field_names:
+                    overriding_properties.append(f'{name}.{pair.name}')
+                pairs.append(pair)
+        if overriding_properties:
+            raise BodyEncodingError(
+                'These object properties are sent as form fields of their own, '
+                f'and would override the fields they name: {", ".join(overriding_properties)}'
+            )
         return EncodedBody(encode_query_string(pairs).encode('ascii'), self._media_type)
 
     def _pairs(self, name: str, value: typing.Any) -> list[QueryPair]:
         field = self._fields.get(name)
-        if field is None or field.declared_style is None:
+        if field is None or (field.declared_style is None and field.declared_explode is None):
             return self._UNDECLARED_SERIALIZER.pairs(name, value, explode=True)
-        return self._SERIALIZERS_BY_STYLE[field.declared_style].pairs(name, value, explode=field.explode)
+        return self._SERIALIZERS_BY_STYLE[field.style].pairs(name, value, explode=field.explode)
 
 
 # The encoder of each ``RequestBodyInfo.encoding`` the parser chooses.
@@ -102,18 +119,21 @@ class BodyLayout(abc.ABC):
     """Strategy for how a tool's ``body`` parameters carry the body, one subclass per ``RequestBodyInfo.layout``."""
 
     @abc.abstractmethod
-    def locate(self, key: str) -> str | None:
-        """Return the ``body`` argument a ``request`` expression's ``key`` fills, by spec name, or ``None``."""
+    def locate(self, key: str) -> str:
+        """Return the ``body`` argument a ``request`` expression's ``key`` fills, by spec name."""
 
     @abc.abstractmethod
     def value(self, body_arguments: dict[str, typing.Any]) -> typing.Any:
-        """Return the body's value from the ``body`` arguments by spec name, or ``None`` to send no body."""
+        """Return the body's value from the ``body`` arguments by spec name, or ``None`` to send no body.
+
+        Raise ``BodyEncodingError`` when the arguments cannot form one body.
+        """
 
 
 class PropertiesBodyLayout(BodyLayout):
     """Each property of an object body is a parameter of its own, and every key a ``request`` expression adds is one."""
 
-    def locate(self, key: str) -> str | None:
+    def locate(self, key: str) -> str:
         return key
 
     def value(self, body_arguments: dict[str, typing.Any]) -> typing.Any:
@@ -124,17 +144,28 @@ class WholeBodyLayout(BodyLayout):
     """One parameter holds the whole body, for a body with no properties to split, such as an array.
 
     A ``request`` expression fills it under the parameter's name, spec or sanitised.
+    One that gives other keys instead makes an object of them, as every body was before a body could go whole,
+    so an expression written for a ``oneOf`` or free-form object body keeps working.
+    Giving both is refused, since either alone would drop the other.
     """
 
     def __init__(self, parameter: str) -> None:
         self._parameter = parameter
         self._names = frozenset({parameter, sanitize_name(parameter)})
 
-    def locate(self, key: str) -> str | None:
-        return self._parameter if key in self._names else None
+    def locate(self, key: str) -> str:
+        return self._parameter if key in self._names else key
 
     def value(self, body_arguments: dict[str, typing.Any]) -> typing.Any:
-        return body_arguments.get(self._parameter)
+        if self._parameter not in body_arguments:
+            return body_arguments or None
+        others = [key for key in body_arguments if key != self._parameter]
+        if others:
+            raise BodyEncodingError(
+                f'The whole body goes under "{self._parameter}", so these keys beside it '
+                f'would be dropped: {", ".join(others)}'
+            )
+        return body_arguments[self._parameter]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -157,6 +188,9 @@ class RequestBodyPlan:
         return cls(layout, BODY_ENCODERS[request_body.encoding](request_body.media_type, fields))
 
     def encode(self, body_arguments: dict[str, typing.Any]) -> EncodedBody | None:
-        """The body to send from the ``body`` arguments, or ``None`` when there is none."""
+        """The body to send from the ``body`` arguments, or ``None`` when there is none.
+
+        Raise ``BodyEncodingError`` when the arguments cannot form a body its media type carries.
+        """
         value = self.layout.value(body_arguments)
         return None if value is None else self.encoder.encode(value)

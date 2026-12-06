@@ -957,7 +957,7 @@ class _BodyMediaFamily:
 # JSON comes first, since it keeps the types and nesting a form flattens to text,
 # and so an operation that also declares a form body keeps the JSON one it always sent.
 # The generic ``application/json`` comes before a ``+json`` type, whose meaning is narrower, such as a JSON Patch.
-# A new media type is a family here and a ``BodyEncoder`` of its ``encoding`` in ``exposure/_body_encoding.py``.
+# A new media type is a family here and a ``BodyEncoder`` of its ``encoding`` in ``exposure/_request_body.py``.
 _BODY_MEDIA_FAMILIES = (
     _BodyMediaFamily('json', lambda media_type: media_type == 'application/json', lambda schema: True),
     _BodyMediaFamily('json', lambda media_type: media_type.endswith('+json'), lambda schema: True),
@@ -1005,6 +1005,7 @@ def _parse_request_body(
     and in the spec's order within one family.
     Within a family, a body whose properties can each become a parameter wins,
     so shaping and policy reach each field, and otherwise one that can go whole as a single parameter.
+    A body with properties is never sent whole, so one ruled out by a property it cannot send gives way to the next.
     ``other_parameters`` are the operation's path, query and header parameters,
     whose names the whole body's parameter must not take.
     """
@@ -1017,6 +1018,8 @@ def _parse_request_body(
         for index, (media_type, media) in enumerate(content.items())
         if isinstance(media, dict) and (rank := _body_media_rank(media_type)) is not None
     )
+    # The first media type ruled out by a property it cannot send, which names the reason when no other is sendable.
+    unsendable: _ParsedRequestBody | None = None
     for rank, group in itertools.groupby(candidates, key=lambda candidate: candidate[0]):
         family = _BODY_MEDIA_FAMILIES[rank]
         # The body may be split into one parameter per property, so its own root reference is resolved in place.
@@ -1025,10 +1028,16 @@ def _parse_request_body(
         ]
         for media_type, media, schema in schemas:
             if _declares_object_properties(schema):
-                return _properties_body(family, media_type, media, schema, defs, required)
+                parsed = _properties_body(family, media_type, media, schema, defs, required)
+                if parsed.info is not None:
+                    return parsed
+                # A required property it cannot send rules this media type out, and the next one is tried.
+                unsendable = unsendable or parsed
         for media_type, _, schema in schemas:
-            if family.carries_whole(schema):
+            if family.carries_whole(schema) and not _declares_object_properties(schema):
                 return _whole_body(family, media_type, schema, request_body, defs, required, other_parameters)
+    if unsendable is not None:
+        return unsendable
     declared = ', '.join(content) or 'no media type'
     return _ParsedRequestBody(required=required, unsendable_reason=declared)
 
@@ -1125,7 +1134,8 @@ def _check_openapi_version(raw: dict[str, typing.Any]) -> None:
             f'The spec is Swagger {raw["swagger"]}, and the gateway reads OpenAPI 3 only. {convert}'
         )
     version = raw.get('openapi')
-    if version is not None and not str(version).startswith('3.'):
+    # Compared by its major version, since an unquoted YAML ``openapi: 3`` loads as the integer 3.
+    if version is not None and str(version).partition('.')[0] != '3':
         raise UnsupportedSpecVersionError(
             f'The spec declares OpenAPI {version}, and the gateway reads OpenAPI 3 only. {convert}'
         )

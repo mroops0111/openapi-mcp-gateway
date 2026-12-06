@@ -2,9 +2,12 @@ import json
 import re
 import typing
 
+import httpx
 import pytest
 
+from openapi_mcp_gateway.exposure import UpstreamConnection
 from openapi_mcp_gateway.openapi import OperationInfo, ParameterInfo, RequestBodyInfo
+from tests.constants import API_URL
 from tests.operation import query_parameter, register_tool, shaped_operation
 from tests.tool_result import text_of
 
@@ -347,7 +350,23 @@ class TestRequestBodies:
         await register_tool(operation).call({'id': '7', 'name': 'x'})
         assert json.loads(upstream_requests[-1].content) == [{'op': 'replace', 'path': '/name', 'value': 'x'}]
 
-    async def test_a_key_the_whole_body_leaves_unplaced_is_refused(self, upstream_requests):
+    async def test_other_keys_of_a_whole_body_make_an_object(self, upstream_requests):
+        """An expression written before bodies could go whole, for a ``oneOf`` body, still sends its keys."""
+        operation = shaped_operation(
+            [ParameterInfo(name='body', location='body', schema={'oneOf': [{'type': 'object'}, {'type': 'array'}]})],
+            method='post',
+            params={'name': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"name": name, "email": "e@x"}',
+            request_body=RequestBodyInfo(
+                media_type='application/json', encoding='json', layout='whole', parameter='body'
+            ),
+        )
+        result = await register_tool(operation).call({'name': 'n'})
+        assert result.is_error is False
+        assert json.loads(upstream_requests[-1].content) == {'name': 'n', 'email': 'e@x'}
+
+    async def test_the_whole_body_beside_other_keys_is_refused(self, upstream_requests):
         operation = _patch_operation(request='{"id": id, "body": body, "stray": 1}')
         result = await register_tool(operation).call({'id': '7', 'body': []})
         assert result.is_error is True
@@ -379,6 +398,15 @@ class TestRequestBodies:
         )
         await register_tool(operation).call({'Content_Type': 'application/json', 'email': 'a'})
         assert upstream_requests[-1].headers.get_list('content-type') == ['application/x-www-form-urlencoded']
+
+    async def test_a_content_type_the_config_sets_wins_over_the_spec(self, mock_upstream):
+        """A server's ``headers`` can correct a spec that declares the wrong media type, as before."""
+        sent: list = []
+        mock_upstream(lambda request: sent.append(request) or httpx.Response(200, json={}))
+        operation = _form_operation()
+        connection = UpstreamConnection(base_url=API_URL, headers={'content-type': 'application/vnd.api+json'})
+        await register_tool(operation, connection=connection).call({'email': 'a'})
+        assert sent[-1].headers.get_list('content-type') == ['application/vnd.api+json']
 
     async def test_no_body_is_sent_without_body_arguments(self, upstream_requests):
         await register_tool(_form_operation()).call({})

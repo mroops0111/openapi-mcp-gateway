@@ -89,10 +89,10 @@ def shaped_operation(
     )
 
 
-def register_tool(operation: OperationInfo) -> ServedTool:
+def register_tool(operation: OperationInfo, connection: UpstreamConnection | None = None) -> ServedTool:
     """Register ``operation`` as a static tool, and return the tool named ``do_thing`` as a client reaches it."""
     mcp = MCPServer('test')
-    ToolGenerator(mcp=mcp, connection=UpstreamConnection(base_url=API_URL)).register([operation])
+    ToolGenerator(mcp=mcp, connection=connection or UpstreamConnection(base_url=API_URL)).register([operation])
     return ServedTool(mcp, 'do_thing')
 
 

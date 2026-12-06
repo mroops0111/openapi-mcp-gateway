@@ -702,6 +702,34 @@ class TestRequestBodyMediaTypes:
         assert operation.request_body is None
         assert 'parameter names body and request_body are taken' in caplog.text
 
+    def test_a_media_type_a_required_property_rules_out_gives_way_to_the_next(self):
+        unsendable = {
+            'schema': {'type': 'object', 'properties': {'tags': {'type': 'array'}}, 'required': ['tags']},
+            'encoding': {'tags': {'style': 'pipeDelimited'}},
+        }
+        sendable = {'schema': _object(tags='string')}
+        operation = self._parsed(
+            _body_operation(
+                {
+                    'application/x-www-form-urlencoded': unsendable,
+                    'application/x-www-form-urlencoded; charset=utf-8': sendable,
+                },
+                required=True,
+            )
+        )
+        assert operation.request_body is not None
+        assert operation.request_body.media_type == 'application/x-www-form-urlencoded; charset=utf-8'
+
+    def test_a_body_with_properties_is_never_sent_whole(self, caplog):
+        """A form object ruled out by a property it cannot send is not sent whole in its place."""
+        schema = {'type': 'object', 'properties': {'tags': {'type': 'array'}}, 'required': ['tags']}
+        content = {
+            'application/x-www-form-urlencoded': {'schema': schema, 'encoding': {'tags': {'style': 'pipeDelimited'}}}
+        }
+        operation = self._parsed(_body_operation(content))
+        assert operation.request_body is None
+        assert 'property tags in style pipeDelimited' in caplog.text
+
     def test_a_form_body_goes_whole_only_as_an_object(self, caplog):
         free_form = self._parsed(
             _body_operation(
@@ -811,7 +839,7 @@ class TestSpecVersion:
         with pytest.raises(UnsupportedSpecVersionError, match=r'OpenAPI 4\.0\.0'):
             parse_spec({'openapi': '4.0.0', 'paths': {}})
 
-    @pytest.mark.parametrize('version', ['3.0.3', '3.1.0', '3.2.0'])
+    @pytest.mark.parametrize('version', ['3.0.3', '3.1.0', '3.2.0', 3, 3.1])
     def test_openapi_3_is_read(self, version):
         assert parse_spec({'openapi': version, 'paths': {}}).operations == []
 

@@ -22,7 +22,6 @@ from ._tool_result import (
     build_body_encoding_error_result,
     build_path_value_error_result,
     build_query_override_error_result,
-    build_unplaced_arguments_error_result,
 )
 
 
@@ -107,12 +106,9 @@ class UpstreamRequestBuilder:
         A path value is refused when it is missing, empty or holds a dot segment, see ``_build_path``.
         An object property that would override another query parameter is refused too.
         An empty array or object for a header leaves the header out, as one for a query parameter does.
-        A ``request`` expression's key that fills no parameter is refused when the body goes whole,
-        and so is a body its media type cannot carry.
+        A body that cannot be built or that its media type cannot carry is refused too.
         """
         located = self._locate(upstream_arguments.unlocated)
-        if isinstance(located, CallToolResult):
-            return located
         path = self._build_path({**upstream_arguments.path, **located.path})
         if isinstance(path, CallToolResult):
             return path
@@ -132,7 +128,7 @@ class UpstreamRequestBuilder:
                 return build_body_encoding_error_result(str(error))
         return UpstreamRequest(path=path, query_string=query_string, headers=headers, body=body)
 
-    def _locate(self, unlocated: dict[str, typing.Any]) -> UpstreamArguments | CallToolResult:
+    def _locate(self, unlocated: dict[str, typing.Any]) -> UpstreamArguments:
         """Place a ``request`` expression's result by the spec, dropping ``None`` values.
 
         A key that names a path-template placeholder, or a header or query parameter,
@@ -140,10 +136,8 @@ class UpstreamRequestBuilder:
         Every other key becomes a query parameter for a body-less method (GET, DELETE, HEAD),
         and the body's layout places it otherwise:
         a field of an object body, or the whole body when it names the parameter that holds it.
-        A key that a whole body leaves unplaced is refused, rather than dropped or sent somewhere unasked.
         """
         located = UpstreamArguments()
-        unplaced: list[str] = []
         for key, value in unlocated.items():
             if value is None:
                 continue
@@ -155,12 +149,8 @@ class UpstreamRequestBuilder:
                 located.query[self._query_spec_names[key]] = value
             elif self._body_plan is None:
                 located.query[key] = value
-            elif (body_name := self._body_plan.layout.locate(key)) is not None:
-                located.body[body_name] = value
             else:
-                unplaced.append(key)
-        if unplaced:
-            return build_unplaced_arguments_error_result(unplaced)
+                located.body[self._body_plan.layout.locate(key)] = value
         return located
 
     def _build_path(self, path_arguments: dict[str, typing.Any]) -> str | CallToolResult:

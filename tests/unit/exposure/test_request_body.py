@@ -61,6 +61,22 @@ class TestFormBodyEncoder:
     def test_form_fields_follow_explode(self):
         assert self._encoded({'ids': [1, 2]}, _field('ids', 'form', False)) == 'ids=1,2'
 
+    def test_explode_alone_makes_the_style_form(self):
+        """Declaring ``explode`` without ``style`` means ``form`` (OpenAPI 3.1.1 §4.8.15.1), not the defaults."""
+        fields = (_field('ids', explode=False), _field('filter', explode=False))
+        assert self._encoded({'ids': [1, 2], 'filter': {'k': 'v'}}, *fields) == 'ids=1,2&filter=k,v'
+
+    @pytest.mark.parametrize('declared', [('extra', 'email'), ('extra',)])
+    def test_an_exploded_object_cannot_override_another_field(self, declared):
+        """``extra={"email": ...}`` would send a second ``email``, which many parsers read as the last one."""
+        fields = [_field('extra', 'form', True) if name == 'extra' else _field(name) for name in declared]
+        encoder = FormBodyEncoder('application/x-www-form-urlencoded', {field.name: field for field in fields})
+        with pytest.raises(BodyEncodingError, match=r'override the fields they name: extra\.email'):
+            encoder.encode({'email': 'real@x', 'extra': {'email': 'attacker@x'}})
+
+    def test_an_exploded_object_may_add_fields_nothing_declares(self):
+        assert self._encoded({'extra': {'note': 'hi'}}, _field('extra', 'form', True)) == 'note=hi'
+
     def test_the_media_type_is_the_declared_one(self):
         encoder = FormBodyEncoder('application/x-www-form-urlencoded; charset=utf-8', {})
         assert encoder.encode({}).media_type == 'application/x-www-form-urlencoded; charset=utf-8'
@@ -86,7 +102,16 @@ class TestLayouts:
         assert layout.value({}) is None
         assert layout.locate('request_body') == 'request-body'
         assert layout.locate('request-body') == 'request-body'
-        assert layout.locate('title') is None
+
+    def test_whole_makes_an_object_of_other_keys(self):
+        """An expression written for an object body without properties keeps sending its keys as one."""
+        layout = WholeBodyLayout('body')
+        assert layout.locate('name') == 'name'
+        assert layout.value({'name': 'n', 'email': 'e'}) == {'name': 'n', 'email': 'e'}
+
+    def test_whole_refuses_its_parameter_beside_other_keys(self):
+        with pytest.raises(BodyEncodingError, match='would be dropped: name'):
+            WholeBodyLayout('body').value({'body': [1], 'name': 'n'})
 
 
 class TestRequestBodyPlan:

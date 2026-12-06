@@ -148,18 +148,6 @@ def build_body_encoding_error_result(message: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
 
 
-def build_unplaced_arguments_error_result(keys: list[str]) -> CallToolResult:
-    """Wrap the ``request`` expression keys that fill no parameter as an ``is_error`` result.
-
-    Raised before any upstream call, for an operation whose body goes whole, so a key cannot become a body field.
-    """
-    message = (
-        'These keys of the request expression name no path, query or header parameter, '
-        f'nor the parameter that holds the whole body: {", ".join(keys)}'
-    )
-    return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
-
-
 def _parse_json_object(text: str, content_type: str) -> dict[str, typing.Any] | None:
     """Decode ``text`` as a JSON object when ``content_type`` declares JSON.
 

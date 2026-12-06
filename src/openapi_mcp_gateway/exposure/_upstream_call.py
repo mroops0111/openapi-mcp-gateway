@@ -143,7 +143,13 @@ class UpstreamOperationCall:
         # Header names ignore case, so a later source replaces an earlier one's header however either spells it.
         # A credential comes last, so an argument the model fills in never replaces it.
         # The body's media type goes after the header arguments, so an argument cannot send it as another type.
-        body_headers = {'Content-Type': request.body.media_type} if request.body is not None else {}
+        # A ``Content-Type`` the server's config sets wins over the spec's, since it corrects a spec that declares it wrongly.
+        body_headers = {}
+        if request.body is not None:
+            configured = next(
+                (value for name, value in connection.headers.items() if name.lower() == 'content-type'), None
+            )
+            body_headers = {'Content-Type': configured or request.body.media_type}
         headers = _merge_headers(
             connection.headers,
             _trace_context_headers(context),
