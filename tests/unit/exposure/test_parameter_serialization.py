@@ -3,12 +3,14 @@ import typing
 import pytest
 
 from openapi_mcp_gateway.exposure import (
+    QUERY_SERIALIZERS_BY_STYLE,
     DeepObjectQuerySerializer,
     FormQuerySerializer,
     QuerySerializer,
     UndeclaredQuerySerializer,
     encode_query_string,
 )
+from openapi_mcp_gateway.openapi import _SENDABLE_STYLES
 
 
 class TestFormExploded:
@@ -107,3 +109,8 @@ class TestDeepObject:
 def _query_string(serializer: QuerySerializer, value: typing.Any, *, explode: bool, name: str = 'opt_fields') -> str:
     """The query string ``serializer`` sends ``value`` as, under the parameter ``name``."""
     return encode_query_string(serializer.pairs(name, value, explode=explode))
+
+
+def test_every_query_style_the_parser_keeps_has_a_serializer():
+    """A query style the parser kept without its serializer would fail every call, so it fails here first."""
+    assert _SENDABLE_STYLES['query'] <= set(QUERY_SERIALIZERS_BY_STYLE)

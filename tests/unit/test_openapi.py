@@ -570,24 +570,6 @@ class TestParseSpec:
         assert 'oauth2' in self.spec.security_schemes
 
 
-def _body_operation(
-    content: dict[str, typing.Any],
-    *,
-    required: bool = False,
-    parameters: list[dict[str, typing.Any]] | None = None,
-    method: str = 'post',
-) -> dict[str, typing.Any]:
-    """A spec whose one operation declares a request body of ``content``, keyed by media type."""
-    operation: dict[str, typing.Any] = {
-        'operationId': 'sendThing',
-        'requestBody': {'content': content, 'required': required},
-        'responses': {'200': {'description': 'ok'}},
-    }
-    if parameters is not None:
-        operation['parameters'] = parameters
-    return {'openapi': '3.1.0', 'info': {'title': 'Bodies', 'version': '1'}, 'paths': {'/things': {method: operation}}}
-
-
 def _object(**properties: typing.Any) -> dict[str, typing.Any]:
     return {'type': 'object', 'properties': {name: {'type': kind} for name, kind in properties.items()}}
 
@@ -601,7 +583,7 @@ class TestRequestBodyMediaTypes:
 
     def test_a_form_body_becomes_body_parameters(self):
         operation = self._parsed(
-            _body_operation({'application/x-www-form-urlencoded': {'schema': _object(email='string')}})
+            operation_spec(body_content={'application/x-www-form-urlencoded': {'schema': _object(email='string')}})
         )
         assert [parameter.name for parameter in operation.parameters] == ['email']
         assert operation.request_body == RequestBodyInfo(
@@ -611,8 +593,8 @@ class TestRequestBodyMediaTypes:
     def test_json_wins_over_a_form_declared_first(self):
         """An operation that declared both keeps sending the JSON body it always sent."""
         operation = self._parsed(
-            _body_operation(
-                {
+            operation_spec(
+                body_content={
                     'application/x-www-form-urlencoded': {'schema': _object(form_field='string')},
                     'application/json': {'schema': _object(json_field='string')},
                 }
@@ -624,8 +606,8 @@ class TestRequestBodyMediaTypes:
 
     def test_plain_json_wins_over_a_json_suffix(self):
         operation = self._parsed(
-            _body_operation(
-                {
+            operation_spec(
+                body_content={
                     'application/vnd.api+json': {'schema': _object(a='string')},
                     'application/json': {'schema': _object(b='string')},
                 }
@@ -635,14 +617,16 @@ class TestRequestBodyMediaTypes:
         assert operation.request_body.media_type == 'application/json'
 
     def test_a_json_suffix_is_sent_as_json_under_its_own_name(self):
-        operation = self._parsed(_body_operation({'application/merge-patch+json': {'schema': _object(name='string')}}))
+        operation = self._parsed(
+            operation_spec(body_content={'application/merge-patch+json': {'schema': _object(name='string')}})
+        )
         assert operation.request_body == RequestBodyInfo(
             media_type='application/merge-patch+json', encoding='json', layout='properties'
         )
 
     def test_media_type_parameters_and_case_are_ignored_when_choosing(self):
         operation = self._parsed(
-            _body_operation({'Application/JSON; charset=utf-8': {'schema': _object(name='string')}})
+            operation_spec(body_content={'Application/JSON; charset=utf-8': {'schema': _object(name='string')}})
         )
         assert operation.request_body is not None
         assert operation.request_body.media_type == 'Application/JSON; charset=utf-8'
@@ -652,8 +636,8 @@ class TestRequestBodyMediaTypes:
         """A JSON Patch array declared first loses to a merge patch object, whose fields each become a parameter."""
         patch = {'type': 'array', 'items': {'type': 'object'}}
         operation = self._parsed(
-            _body_operation(
-                {
+            operation_spec(
+                body_content={
                     'application/json-patch+json': {'schema': patch},
                     'application/merge-patch+json': {'schema': _object(name='string')},
                 },
@@ -665,7 +649,9 @@ class TestRequestBodyMediaTypes:
 
     def test_an_array_body_goes_whole(self):
         schema = {'type': 'array', 'items': {'type': 'string'}}
-        operation = self._parsed(_body_operation({'application/json': {'schema': schema}}, required=True))
+        operation = self._parsed(
+            operation_spec(body_content={'application/json': {'schema': schema}}, body_required=True)
+        )
         assert operation.request_body == RequestBodyInfo(
             media_type='application/json', encoding='json', layout='whole', required=True, parameter='body'
         )
@@ -678,14 +664,14 @@ class TestRequestBodyMediaTypes:
         )
 
     def test_the_whole_body_takes_the_request_body_description(self):
-        raw = _body_operation({'application/json': {'schema': {'type': 'array'}}})
+        raw = operation_spec(body_content={'application/json': {'schema': {'type': 'array'}}})
         raw['paths']['/things']['post']['requestBody']['description'] = 'The patch operations.'
         assert self._parsed(raw).parameters[0].description == 'The patch operations.'
 
     def test_the_whole_body_avoids_a_taken_name(self):
         parameters = [{'name': 'body', 'in': 'query', 'schema': {'type': 'string'}}]
         operation = self._parsed(
-            _body_operation({'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
+            operation_spec(body_content={'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
         )
         assert operation.request_body is not None
         assert operation.request_body.parameter == 'request_body'
@@ -697,7 +683,7 @@ class TestRequestBodyMediaTypes:
         ]
         with caplog.at_level('WARNING'):
             operation = self._parsed(
-                _body_operation({'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
+                operation_spec(body_content={'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
             )
         assert operation.request_body is None
         assert 'parameter names body and request_body are taken' in caplog.text
@@ -709,12 +695,12 @@ class TestRequestBodyMediaTypes:
         }
         sendable = {'schema': _object(tags='string')}
         operation = self._parsed(
-            _body_operation(
-                {
+            operation_spec(
+                body_content={
                     'application/x-www-form-urlencoded': unsendable,
                     'application/x-www-form-urlencoded; charset=utf-8': sendable,
                 },
-                required=True,
+                body_required=True,
             )
         )
         assert operation.request_body is not None
@@ -726,20 +712,24 @@ class TestRequestBodyMediaTypes:
         content = {
             'application/x-www-form-urlencoded': {'schema': schema, 'encoding': {'tags': {'style': 'pipeDelimited'}}}
         }
-        operation = self._parsed(_body_operation(content))
+        operation = self._parsed(operation_spec(body_content=content))
         assert operation.request_body is None
         assert 'property tags in style pipeDelimited' in caplog.text
 
     def test_a_form_body_goes_whole_only_as_an_object(self, caplog):
         free_form = self._parsed(
-            _body_operation(
-                {'application/x-www-form-urlencoded': {'schema': {'type': 'object', 'additionalProperties': True}}}
+            operation_spec(
+                body_content={
+                    'application/x-www-form-urlencoded': {'schema': {'type': 'object', 'additionalProperties': True}}
+                }
             )
         )
         assert free_form.request_body is not None
         assert free_form.request_body.layout == 'whole'
         with caplog.at_level('WARNING'):
-            array = self._parsed(_body_operation({'application/x-www-form-urlencoded': {'schema': {'type': 'array'}}}))
+            array = self._parsed(
+                operation_spec(body_content={'application/x-www-form-urlencoded': {'schema': {'type': 'array'}}})
+            )
         assert array.request_body is None
 
     @pytest.mark.parametrize(
@@ -752,14 +742,16 @@ class TestRequestBodyMediaTypes:
         ],
     )
     def test_a_form_body_is_an_object_by_type_or_by_object_keywords(self, schema, whole):
-        operation = self._parsed(_body_operation({'application/x-www-form-urlencoded': {'schema': schema}}))
+        operation = self._parsed(operation_spec(body_content={'application/x-www-form-urlencoded': {'schema': schema}}))
         assert (operation.request_body is not None) is whole
 
     def test_a_required_body_it_cannot_send_is_mounted_with_a_warning(self, caplog):
         """Kept as before, so search still finds it, and warned about, since its calls fail upstream."""
         with caplog.at_level('WARNING'):
             spec = parse_spec(
-                _body_operation({'multipart/form-data': {'schema': _object(file='string')}}, required=True)
+                operation_spec(
+                    body_content={'multipart/form-data': {'schema': _object(file='string')}}, body_required=True
+                )
             )
         [operation] = spec.operations
         assert operation.request_body is None
@@ -768,15 +760,15 @@ class TestRequestBodyMediaTypes:
 
     def test_an_optional_body_it_cannot_send_is_left_out_and_counted(self, caplog):
         with caplog.at_level('WARNING'):
-            operation = self._parsed(_body_operation({'text/plain': {'schema': {'type': 'string'}}}))
+            operation = self._parsed(operation_spec(body_content={'text/plain': {'schema': {'type': 'string'}}}))
         assert operation.request_body is None
         assert operation.parameters == []
-        assert 'Left out the optional request body of 1 operations of "Bodies"' in caplog.text
+        assert 'Left out the optional request body of 1 operations of "Test API"' in caplog.text
         assert 'text/plain (1)' in caplog.text
 
     def test_a_body_on_a_get_is_ignored(self):
         operation = self._parsed(
-            _body_operation({'application/json': {'schema': _object(name='string')}}, method='get')
+            operation_spec(body_content={'application/json': {'schema': _object(name='string')}}, method='get')
         )
         assert operation.request_body is None
         assert operation.parameters == []
@@ -792,8 +784,9 @@ class TestFormFieldEncoding:
             'properties': {'metadata': {'type': 'object'}, 'expand': {'type': 'array'}, 'name': {'type': 'string'}},
             'required': required or [],
         }
-        raw = _body_operation(
-            {'application/x-www-form-urlencoded': {'schema': schema, 'encoding': encoding}}, required=bool(required)
+        raw = operation_spec(
+            body_content={'application/x-www-form-urlencoded': {'schema': schema, 'encoding': encoding}},
+            body_required=bool(required),
         )
         return parse_spec(raw).operations
 
@@ -821,8 +814,10 @@ class TestFormFieldEncoding:
 
     def test_json_bodies_ignore_encoding(self):
         """``encoding`` applies to form and multipart bodies only (OpenAPI 3.1.1 §4.8.15)."""
-        raw = _body_operation(
-            {'application/json': {'schema': _object(name='string'), 'encoding': {'name': {'style': 'pipeDelimited'}}}}
+        raw = operation_spec(
+            body_content={
+                'application/json': {'schema': _object(name='string'), 'encoding': {'name': {'style': 'pipeDelimited'}}}
+            }
         )
         [parameter] = parse_spec(raw).operations[0].parameters
         assert parameter.declared_style is None

@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 # Where an expanded fragment points for a component schema, relative to the advertised input schema's root.
 DEFS_REF_PREFIX = '#/$defs/'
 
+# The methods whose request carries a body, which the parser reads and the gateway sends.
+BODY_METHODS = frozenset({'post', 'put', 'patch'})
+
 # JSON Schema keywords whose value is a single nested schema.
 _SUBSCHEMA_KEYS = ('items', 'not', 'additionalProperties', 'propertyNames', 'contains', 'if', 'then', 'else')
 # Keywords whose value is a list of nested schemas.
@@ -623,7 +626,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
             raw_request_body = operation.get('requestBody', {})
             if '$ref' in raw_request_body:
                 raw_request_body = resolve_ref(raw, raw_request_body['$ref'])
-            if raw_request_body and method in ('post', 'put', 'patch'):
+            if raw_request_body and method in BODY_METHODS:
                 body = _parse_request_body(raw, raw_request_body, defs, parameters)
                 if body.info is None and body.required:
                     # Kept, unlike an operation with a required parameter it cannot send,
@@ -639,8 +642,8 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                     unsendable_body_counts[body.unsendable_reason] += 1
                 request_body_info = body.info
                 parameters.extend(body.parameters)
-                unsendable_parameter_names.extend(body.unsendable_fields)
-                unsendable_reason_counts.update(body.unsendable_field_reasons)
+                unsendable_parameter_names.extend(name for name, _ in body.unsendable_fields)
+                unsendable_reason_counts.update(style for _, style in body.unsendable_fields)
             operations_with_unsendable_parameters_count += bool(unsendable_parameter_names)
 
             operations.append(
@@ -975,16 +978,14 @@ class _ParsedRequestBody:
     """What ``_parse_request_body`` made of one operation's request body.
 
     ``info`` is ``None`` when no declared media type can be sent, which ``unsendable_reason`` then names.
-    ``unsendable_fields`` are the optional properties left out, since the gateway cannot send their style,
-    and ``unsendable_field_reasons`` those styles, one per property.
+    ``unsendable_fields`` are the optional properties left out, each with the style the gateway cannot send.
     """
 
     required: bool
     info: RequestBodyInfo | None = None
     parameters: list[ParameterInfo] = dataclasses.field(default_factory=list)
     unsendable_reason: str = ''
-    unsendable_fields: list[str] = dataclasses.field(default_factory=list)
-    unsendable_field_reasons: list[str] = dataclasses.field(default_factory=list)
+    unsendable_fields: list[tuple[str, str]] = dataclasses.field(default_factory=list)
 
 
 def _body_media_rank(media_type: str) -> int | None:
@@ -1054,8 +1055,7 @@ def _properties_body(
     encodings = media.get('encoding', {}) if family.field_styles else {}
     required_properties = schema.get('required', [])
     parameters: list[ParameterInfo] = []
-    unsendable_fields: list[str] = []
-    unsendable_field_reasons: list[str] = []
+    unsendable_fields: list[tuple[str, str]] = []
     for property_name, property_schema in schema['properties'].items():
         encoding = encodings.get(property_name, {}) if isinstance(encodings, dict) else {}
         parameter = ParameterInfo(
@@ -1075,15 +1075,13 @@ def _properties_body(
                 unsendable_reason=f'{media_type} property {property_name} in style {parameter.declared_style}',
             )
         else:
-            unsendable_fields.append(property_name)
-            unsendable_field_reasons.append(parameter.declared_style)
+            unsendable_fields.append((property_name, parameter.declared_style))
     info = RequestBodyInfo(media_type=media_type, encoding=family.encoding, layout='properties', required=required)
     return _ParsedRequestBody(
         required=required,
         info=info,
         parameters=parameters,
         unsendable_fields=unsendable_fields,
-        unsendable_field_reasons=unsendable_field_reasons,
     )
 
 

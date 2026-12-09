@@ -1,4 +1,5 @@
 import abc
+import collections.abc
 import dataclasses
 import json
 import typing
@@ -90,6 +91,47 @@ class DeepObjectQuerySerializer(QuerySerializer):
             if item is not None
             for pair in self.pairs(entry_name, item, explode=explode)
         ]
+
+
+# The serializer behind each style a query parameter, or a property of a form body's ``encoding``, may declare.
+# Both take the same styles (OpenAPI 3.1.1 §4.8.15.1), so both read this one table.
+# A new style is a new ``QuerySerializer`` here, and a new entry in ``openapi``'s sendable query styles
+# and in the form family's ``field_styles``.
+QUERY_SERIALIZERS_BY_STYLE: dict[str, QuerySerializer] = {
+    'form': FormQuerySerializer(),
+    'deepObject': DeepObjectQuerySerializer(),
+}
+# The serializer of a key that declares no style, whose array repeats the key and whose object goes as JSON.
+UNDECLARED_QUERY_SERIALIZER: QuerySerializer = UndeclaredQuerySerializer()
+
+
+@dataclasses.dataclass(frozen=True)
+class SpreadPairs:
+    """The pairs of several named values, and each object property that would override another name."""
+
+    pairs: list[QueryPair]
+    # Each as ``name.property``, for the caller's error.
+    overriding_properties: list[str]
+
+
+def spread_pairs(
+    values: collections.abc.Mapping[str, typing.Any],
+    pairs_of: collections.abc.Callable[[str, typing.Any], list[QueryPair]],
+    names: collections.abc.Container[str],
+) -> SpreadPairs:
+    """Return the pairs ``pairs_of`` makes of each value, keeping track of the names an exploded object takes.
+
+    An exploded ``form`` object spreads into its own property names,
+    so a property that lands on one of ``names`` other than its own would override that parameter or field.
+    """
+    pairs: list[QueryPair] = []
+    overriding_properties: list[str] = []
+    for name, value in values.items():
+        for pair in pairs_of(name, value):
+            if pair.name != name and pair.name in names:
+                overriding_properties.append(f'{name}.{pair.name}')
+            pairs.append(pair)
+    return SpreadPairs(pairs, overriding_properties)
 
 
 def encode_query_string(pairs: typing.Iterable[QueryPair]) -> str:

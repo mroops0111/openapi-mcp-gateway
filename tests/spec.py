@@ -33,6 +33,8 @@ def defs_ref(name: str) -> dict[str, str]:
 def operation_spec(
     *,
     body: dict[str, typing.Any] | None = None,
+    body_content: dict[str, typing.Any] | None = None,
+    body_required: bool = False,
     response: dict[str, typing.Any] | None = None,
     parameters: list[dict[str, typing.Any]] | None = None,
     schemas: dict[str, typing.Any] | None = None,
@@ -43,7 +45,9 @@ def operation_spec(
 ) -> dict[str, typing.Any]:
     """A spec with a single operation, served from ``API_URL``.
 
-    ``body`` is the JSON request body schema, ``response`` the JSON schema of its ``200`` response,
+    ``body`` is the JSON request body schema, or ``body_content`` the body's ``content`` keyed by media type,
+    and ``body_required`` whether the body is required.
+    ``response`` is the JSON schema of its ``200`` response,
     ``parameters`` the operation's own parameters, and ``schemas`` the component schemas any of them may refer to.
     """
     ok_response: dict[str, typing.Any] = {'description': 'ok'}
@@ -53,7 +57,12 @@ def operation_spec(
     if parameters is not None:
         operation['parameters'] = parameters
     if body is not None:
-        operation['requestBody'] = {'content': {'application/json': {'schema': body}}}
+        body_content = {'application/json': {'schema': body}}
+    if body_content is not None:
+        request_body: dict[str, typing.Any] = {'content': body_content}
+        if body_required:
+            request_body['required'] = True
+        operation['requestBody'] = request_body
     spec: dict[str, typing.Any] = {
         'openapi': version,
         'info': {'title': 'Test API', 'version': '1.0.0'},

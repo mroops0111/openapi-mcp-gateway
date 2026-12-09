@@ -1,9 +1,12 @@
 import json
+import typing
 
 import pytest
 
 from openapi_mcp_gateway.exposure import (
     BODY_ENCODERS,
+    BODY_LAYOUTS,
+    QUERY_SERIALIZERS_BY_STYLE,
     BodyEncodingError,
     EncodedBody,
     FormBodyEncoder,
@@ -151,3 +154,11 @@ class TestRequestBodyPlan:
     def test_every_family_the_parser_chooses_has_an_encoder(self):
         """A media type added to the parser without its encoder would fail every call, so it fails here first."""
         assert {family.encoding for family in _BODY_MEDIA_FAMILIES} <= set(BODY_ENCODERS)
+
+    def test_every_layout_the_parser_chooses_has_a_class(self):
+        assert set(typing.get_args(RequestBodyInfo.model_fields['layout'].annotation)) == set(BODY_LAYOUTS)
+
+    def test_every_field_style_the_parser_keeps_has_a_serializer(self):
+        """A property style the parser kept without its serializer would fail every call, so it fails here first."""
+        field_styles = {style for family in _BODY_MEDIA_FAMILIES for style in family.field_styles}
+        assert field_styles <= set(QUERY_SERIALIZERS_BY_STYLE)

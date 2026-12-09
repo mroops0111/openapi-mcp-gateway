@@ -8,9 +8,8 @@ from mcp import Client
 from openapi_mcp_gateway.gateway import Gateway
 from openapi_mcp_gateway.openapi import UnsupportedSpecVersionError
 from openapi_mcp_gateway.settings import ExposureConfig, GatewayConfig, ServerConfig
-from tests.constants import API_URL
 from tests.gateway import server_mcp, tool_names
-from tests.spec import write_spec
+from tests.spec import combined_spec, operation_spec, write_spec
 from tests.tool_result import text_of
 
 
@@ -33,48 +32,31 @@ _CUSTOMER_FORM = {
 
 def _spec(tmp_path: pathlib.Path) -> pathlib.Path:
     """A spec with a form body, a JSON Patch body that goes whole, and a multipart upload the gateway cannot send."""
-    responses = {'200': {'description': 'ok'}}
     return write_spec(
         tmp_path,
-        {
-            'openapi': '3.1.0',
-            'info': {'title': 'Bodies', 'version': '1'},
-            'servers': [{'url': API_URL}],
-            'paths': {
-                '/v1/customers': {
-                    'post': {
-                        'operationId': 'createCustomer',
-                        'requestBody': {'content': {'application/x-www-form-urlencoded': _CUSTOMER_FORM}},
-                        'responses': responses,
-                    }
+        combined_spec(
+            operation_spec(
+                operation_id='createCustomer',
+                path='/v1/customers',
+                body_content={'application/x-www-form-urlencoded': _CUSTOMER_FORM},
+            ),
+            operation_spec(
+                operation_id='patchCustomer',
+                method='patch',
+                path='/v1/customers/{id}',
+                parameters=[{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}],
+                body_content={
+                    'application/json-patch+json': {'schema': {'type': 'array', 'items': {'type': 'object'}}}
                 },
-                '/v1/customers/{id}': {
-                    'patch': {
-                        'operationId': 'patchCustomer',
-                        'parameters': [{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}],
-                        'requestBody': {
-                            'required': True,
-                            'content': {
-                                'application/json-patch+json': {
-                                    'schema': {'type': 'array', 'items': {'type': 'object'}}
-                                }
-                            },
-                        },
-                        'responses': responses,
-                    }
-                },
-                '/v1/files': {
-                    'post': {
-                        'operationId': 'uploadFile',
-                        'requestBody': {
-                            'required': True,
-                            'content': {'multipart/form-data': {'schema': {'type': 'object'}}},
-                        },
-                        'responses': responses,
-                    }
-                },
-            },
-        },
+                body_required=True,
+            ),
+            operation_spec(
+                operation_id='uploadFile',
+                path='/v1/files',
+                body_content={'multipart/form-data': {'schema': {'type': 'object'}}},
+                body_required=True,
+            ),
+        ),
     )
 
 

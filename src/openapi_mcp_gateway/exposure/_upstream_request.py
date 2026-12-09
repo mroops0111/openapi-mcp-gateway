@@ -5,18 +5,18 @@ import urllib.parse
 
 from mcp.types import CallToolResult
 
-from ..openapi import OperationInfo
+from ..openapi import BODY_METHODS, OperationInfo
+from ._encoded_body import EncodedBody
 from ._parameter_serialization import (
-    DeepObjectQuerySerializer,
-    FormQuerySerializer,
+    QUERY_SERIALIZERS_BY_STYLE,
+    UNDECLARED_QUERY_SERIALIZER,
     QueryPair,
-    QuerySerializer,
-    UndeclaredQuerySerializer,
     encode_query_string,
     item_text,
     simple_style_text,
+    spread_pairs,
 )
-from ._request_body import BodyEncodingError, EncodedBody, RequestBodyPlan
+from ._request_body import BodyEncodingError, RequestBodyPlan
 from ._shared import sanitize_name, split_by_location
 from ._tool_result import (
     build_body_encoding_error_result,
@@ -69,15 +69,6 @@ class UpstreamRequestBuilder:
     It is built from the operation before shaping, since shaping changes what the LLM sees, not what the upstream takes.
     """
 
-    # The serializer behind each query style the parser keeps.
-    # A new style is a new ``QuerySerializer`` here and a new entry in ``openapi``'s sendable styles.
-    _QUERY_SERIALIZERS_BY_STYLE: typing.ClassVar[dict[str, QuerySerializer]] = {
-        'form': FormQuerySerializer(),
-        'deepObject': DeepObjectQuerySerializer(),
-    }
-    # The serializer of every key a request expression adds that no query parameter of the spec declares.
-    _UNDECLARED_QUERY_SERIALIZER: typing.ClassVar[QuerySerializer] = UndeclaredQuerySerializer()
-
     def __init__(self, spec_operation: OperationInfo) -> None:
         self._method = spec_operation.method
         self._path = spec_operation.path
@@ -97,7 +88,7 @@ class UpstreamRequestBuilder:
         self._query_spec_names = _spec_names_by_either_name(parameter.name for parameter in query_parameters)
         # Only a method with a body sends one, and the plan lays it out and encodes it as the spec declares.
         self._body_plan = (
-            RequestBodyPlan.for_operation(spec_operation) if self._method.lower() in ('post', 'put', 'patch') else None
+            RequestBodyPlan.for_operation(spec_operation) if self._method.lower() in BODY_METHODS else None
         )
 
     def build_request(self, upstream_arguments: UpstreamArguments) -> UpstreamRequest | CallToolResult:
@@ -192,24 +183,18 @@ class UpstreamRequestBuilder:
         An exploded object spreads into its own property names,
         so one that names another query parameter is refused rather than allowed to override it.
         """
-        query_pairs: list[QueryPair] = []
-        overriding_properties: list[str] = []
-        for name, value in query_arguments.items():
-            for pair in self._query_pairs(name, value):
-                if pair.name != name and pair.name in self._query_parameters:
-                    overriding_properties.append(f'{name}.{pair.name}')
-                query_pairs.append(pair)
-        if overriding_properties:
-            return build_query_override_error_result(overriding_properties)
-        return encode_query_string(query_pairs)
+        spread = spread_pairs(query_arguments, self._query_pairs, self._query_parameters)
+        if spread.overriding_properties:
+            return build_query_override_error_result(spread.overriding_properties)
+        return encode_query_string(spread.pairs)
 
     def _query_pairs(self, name: str, value: typing.Any) -> list[QueryPair]:
         """Return the pairs ``value`` is sent as, in the style and explode of the spec parameter ``name``."""
         parameter = self._query_parameters.get(name)
         if parameter is None:
             # No parameter declares the key, so it takes ``form``'s default, which explodes.
-            return self._UNDECLARED_QUERY_SERIALIZER.pairs(name, value, explode=True)
-        return self._QUERY_SERIALIZERS_BY_STYLE[parameter.style].pairs(name, value, explode=parameter.explode)
+            return UNDECLARED_QUERY_SERIALIZER.pairs(name, value, explode=True)
+        return QUERY_SERIALIZERS_BY_STYLE[parameter.style].pairs(name, value, explode=parameter.explode)
 
 
 def _spec_names_by_either_name(names: typing.Iterable[str]) -> dict[str, str]:
