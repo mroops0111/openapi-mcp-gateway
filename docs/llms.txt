@@ -1,0 +1,34 @@
+# openapi-mcp-gateway
+
+> Mount any OpenAPI spec as a Model Context Protocol (MCP) server from one YAML file, with fine-grained per-user OAuth, per-operation scopes, parameter guardrails, and dynamic context-efficient exposure.
+
+- Docs: https://mroops0111.github.io/openapi-mcp-gateway/
+- Repository: https://github.com/mroops0111/openapi-mcp-gateway
+- PyPI: https://pypi.org/project/openapi-mcp-gateway/
+- Quickstart: `uvx openapi-mcp-gateway serve --spec https://pokeapi.co/openapi.yml --name pokeapi`
+
+## Core Capabilities
+
+- **Context Efficiency (Dynamic Exposure)**: Serves an OpenAPI spec of any size as three tools (`search`, `describe`, `call`) instead of loading one tool per operation into the model context.
+- **Deterministic Guardrails**: Bounds upstream calls with pinned, hidden, and enum-limited parameters enforced by the gateway rather than prompts.
+- **Fine-Grained Access Control**: Per-user OAuth and per-operation scopes decide which tools each client can list and call, with step-up consent and JSONata request/response shaping.
+- **Multi-API Hosting**: One YAML config serves multiple REST APIs (or in-process FastAPI ASGI apps) with separate endpoints and auth.
+
+## Documentation
+
+- [Getting Started](https://mroops0111.github.io/openapi-mcp-gateway/getting-started/): Install via `uvx` and run your first MCP endpoint.
+- [Authoring With AI](https://mroops0111.github.io/openapi-mcp-gateway/guides/authoring-with-ai/): AI-assisted gateway configuration guide.
+- [Exposure](https://mroops0111.github.io/openapi-mcp-gateway/guides/exposure/): Static vs. dynamic operation exposure.
+- [Tool Shaping](https://mroops0111.github.io/openapi-mcp-gateway/guides/tool-shaping/): Parameter pinning, defaults, and JSONata transforms.
+- [Authorization & Scopes](https://mroops0111.github.io/openapi-mcp-gateway/guides/authorization/): Per-user OAuth and scope enforcement.
+- [Identity Providers](https://mroops0111.github.io/openapi-mcp-gateway/guides/identity-providers/): Upstream token exchange setup.
+- [Deployment](https://mroops0111.github.io/openapi-mcp-gateway/guides/deployment/): Production hosting via Docker/Compose or ASGI.
+- [Python & FastAPI](https://mroops0111.github.io/openapi-mcp-gateway/guides/python/): In-process ASGI mounting.
+
+## Reference & Architecture
+
+- [Configuration Reference](https://mroops0111.github.io/openapi-mcp-gateway/reference/configuration/): Full `config.yml` schema.
+- [CLI Reference](https://mroops0111.github.io/openapi-mcp-gateway/reference/cli/): `serve` and CLI options.
+- [Architecture](https://mroops0111.github.io/openapi-mcp-gateway/concepts/architecture/): Request authorization and shaping pipeline.
+- [Security](https://mroops0111.github.io/openapi-mcp-gateway/concepts/security/): Threat model, guardrails, and credential isolation.
+- [Evaluation](https://mroops0111.github.io/openapi-mcp-gateway/evaluation/): Context and tool-calling search ranking benchmarks.
