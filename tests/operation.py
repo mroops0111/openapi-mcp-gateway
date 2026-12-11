@@ -12,6 +12,7 @@ from openapi_mcp_gateway.openapi import (
     OperationInfo,
     ParameterInfo,
     ParamOverride,
+    RequestBodyInfo,
     ResourceOverride,
     ToolOverride,
 )
@@ -60,6 +61,7 @@ def shaped_operation(
     operation_id: str = 'do_thing',
     summary: str = '',
     unsendable_parameters: collections.abc.Sequence[str] = (),
+    request_body: RequestBodyInfo | None = None,
 ) -> OperationInfo:
     """Build an operation whose ``x-mcp-integration.tool`` carries the given overrides.
 
@@ -83,13 +85,14 @@ def shaped_operation(
         parameters=parameters,
         x_mcp_integration=McpIntegration(tool=tool),
         unsendable_parameters=list(unsendable_parameters),
+        request_body=request_body,
     )
 
 
-def register_tool(operation: OperationInfo) -> ServedTool:
+def register_tool(operation: OperationInfo, connection: UpstreamConnection | None = None) -> ServedTool:
     """Register ``operation`` as a static tool, and return the tool named ``do_thing`` as a client reaches it."""
     mcp = MCPServer('test')
-    ToolGenerator(mcp=mcp, connection=UpstreamConnection(base_url=API_URL)).register([operation])
+    ToolGenerator(mcp=mcp, connection=connection or UpstreamConnection(base_url=API_URL)).register([operation])
     return ServedTool(mcp, 'do_thing')
 
 

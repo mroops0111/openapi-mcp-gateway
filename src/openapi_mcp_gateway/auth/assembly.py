@@ -172,7 +172,7 @@ class McpSettingsReader(abc.ABC):
         """What selects this strategy, named by the error that refuses one of its fields elsewhere."""
 
     def refuse_unusable_settings(self, auth: AuthConfig, server_name: str) -> None:
-        """Refuse ``auth`` settings this strategy cannot honour, before anything is built. Nothing, by default."""
+        """Refuse ``auth`` settings this strategy cannot honor, before anything is built. Nothing, by default."""
         return None
 
 

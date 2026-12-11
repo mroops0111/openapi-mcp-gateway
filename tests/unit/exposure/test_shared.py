@@ -494,7 +494,7 @@ class TestDeriveNameWithResourceOverride:
     """``derive_name`` honors the resource-side override and falls back to the underscored ``operationId``."""
 
     def test_default_from_operation_id(self):
-        """With no override, the name is the underscored, sanitised ``operationId``."""
+        """With no override, the name is the underscored, sanitized ``operationId``."""
         operation = OperationInfo(
             operation_id='getProduct',
             method='get',

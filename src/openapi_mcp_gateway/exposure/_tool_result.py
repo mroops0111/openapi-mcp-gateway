@@ -143,6 +143,11 @@ def build_query_override_error_result(overriding_properties: list[str]) -> CallT
     return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
 
 
+def build_request_body_error_result(message: str) -> CallToolResult:
+    """Wrap a body its media type cannot carry as an ``is_error`` result, raised before any upstream call."""
+    return CallToolResult(content=[TextContent(type='text', text=message)], structured_content=None, is_error=True)
+
+
 def _parse_json_object(text: str, content_type: str) -> dict[str, typing.Any] | None:
     """Decode ``text`` as a JSON object when ``content_type`` declares JSON.
 

@@ -15,6 +15,7 @@ from openapi_mcp_gateway.exposure import (
     UpstreamBinaryBody,
     UpstreamConnection,
     UpstreamHttpClient,
+    UpstreamRequestBody,
     UpstreamSharedHttpClient,
     redact_query,
 )
@@ -40,6 +41,21 @@ async def test_json_response_parsed():
         result = await client.request('GET', '/product/1')
 
     assert result == {'id': 1, 'name': 'tote'}
+
+
+@pytest.mark.parametrize(
+    ('headers', 'expected'),
+    [(None, 'application/x-www-form-urlencoded'), ({'content-type': 'text/plain'}, 'text/plain')],
+)
+async def test_a_body_goes_under_its_media_type_unless_a_header_names_one(headers, expected, upstream_requests):
+    """The encoded bytes go out as they are, and the body names its ``Content-Type`` when the caller gives none."""
+    async with UpstreamHttpClient(API_URL) as client:
+        await client.request(
+            'POST', '/things', body=UpstreamRequestBody(b'a=1', 'application/x-www-form-urlencoded'), headers=headers
+        )
+
+    assert upstream_requests[0].content == b'a=1'
+    assert upstream_requests[0].headers.get_list('content-type') == [expected]
 
 
 @pytest.mark.parametrize('content_type', ['application/geo+json', 'application/problem+json; charset=utf-8'])

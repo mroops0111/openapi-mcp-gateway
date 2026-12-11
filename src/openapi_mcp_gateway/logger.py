@@ -52,7 +52,7 @@ class JsonFormatter(logging.Formatter):
 
 
 class TextFormatter(logging.Formatter):
-    """Human-readable log lines, with optional ANSI colour on level and logger names."""
+    """Human-readable log lines, with optional ANSI color on level and logger names."""
 
     default_time_format = '%Y-%m-%dT%H:%M:%S'
     default_msec_format = '%s.%03d'

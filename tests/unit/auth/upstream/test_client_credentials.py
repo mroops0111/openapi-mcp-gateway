@@ -10,7 +10,7 @@ from tests.token_endpoint import TokenEndpoint
 
 
 class TestClientCredentialsTokenSourceFetch:
-    """Initial fetch and caching behaviour of ``UpstreamClientCredentialsTokenSource``."""
+    """Initial fetch and caching behavior of ``UpstreamClientCredentialsTokenSource``."""
 
     async def test_first_call_posts_client_credentials(self):
         """The first ``get_token`` POSTs ``grant_type=client_credentials`` to ``token_url``."""

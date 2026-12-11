@@ -31,7 +31,7 @@ class StyleReport(pydantic.BaseModel):
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
-    # Style, then the overlap of each query labelled with it.
+    # Style, then the overlap of each query labeled with it.
     overlaps_by_style: dict[Style, list[float]]
     flagged_queries: list[FlaggedQuery]
 
@@ -82,7 +82,7 @@ def check_styles(benchmark: Benchmark) -> StyleReport:
         for split in SPLITS:
             for judged_query in spec_dataset.judged_queries(split):
                 query = judged_query.query
-                overlap = best_term_overlap(query.text, answers_in(judged_query.judgements), summaries_by_spec[spec])
+                overlap = best_term_overlap(query.text, answers_in(judged_query.judgments), summaries_by_spec[spec])
                 overlaps_by_style[query.style].append(overlap)
                 if contradicts_style(query.style, overlap):
                     flagged_queries.append(FlaggedQuery(query=query, overlap=overlap))

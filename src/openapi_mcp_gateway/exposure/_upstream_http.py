@@ -29,6 +29,14 @@ _POOL_LIMITS = httpx.Limits(max_connections=None, max_keepalive_connections=20)
 
 
 @dataclasses.dataclass(frozen=True)
+class UpstreamRequestBody:
+    """A request body as the bytes sent upstream, and the ``Content-Type`` that names their media type."""
+
+    content: bytes
+    media_type: str
+
+
+@dataclasses.dataclass(frozen=True)
 class UpstreamBinaryBody:
     """A non-text upstream body, kept as bytes so a file, image or PDF reaches the client intact."""
 
@@ -87,7 +95,7 @@ class UpstreamHttpClient:
         method: str,
         path: str,
         query_string: str = '',
-        data: dict[str, typing.Any] | None = None,
+        body: UpstreamRequestBody | None = None,
         headers: dict[str, str] | None = None,
         redacted_query: collections.abc.Collection[str] = (),
     ) -> dict[str, typing.Any] | UpstreamBinaryBody:
@@ -97,10 +105,15 @@ class UpstreamHttpClient:
         ``{'data': text}`` for any other body that is text, or a ``UpstreamBinaryBody`` for one that is not.
         Raises ``httpx.HTTPStatusError`` on HTTP error status codes.
         The ``redacted_query`` parameters carry credentials, so every URL written from here hides their values.
+        ``body`` is sent as it is encoded, under its media type unless ``headers`` names a ``Content-Type``,
+        which ``UpstreamOperationCall`` gives when the connection configures one.
+        The caller decides whether the method carries a body, as ``UpstreamRequestBuilder`` does.
         """
         request_kwargs: dict[str, typing.Any] = {}
-        if data is not None and method.upper() in ('POST', 'PUT', 'PATCH'):
-            request_kwargs['json'] = data
+        if body is not None:
+            request_kwargs['content'] = body.content
+            if not any(name.lower() == 'content-type' for name in headers or {}):
+                headers = {**(headers or {}), 'Content-Type': body.media_type}
         if headers:
             request_kwargs['headers'] = headers
 

@@ -20,7 +20,7 @@ GATE_SCORES_FILE = 'gate_scores.json'
 SPECS_DIRECTORY = 'specs'
 PROMPTS_DIRECTORY = 'prompts'
 QUERIES_FILE = 'queries.jsonl'
-# BEIR names its judgement files qrels, for query relevance judgements, and keeps the name here so its tools read them.
+# BEIR names its judgment files qrels, for query relevance judgments, and keeps the name here so its tools read them.
 QRELS_DIRECTORY = 'qrels'
 QRELS_HEADER = ['query-id', 'corpus-id', 'score']
 
@@ -89,34 +89,34 @@ class Query(pydantic.BaseModel):
 
 
 class JudgedQuery(pydantic.BaseModel):
-    """A query with its judgements, a grade per relevant operation name."""
+    """A query with its judgments, a grade per relevant operation name."""
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
     query: Query
-    judgements: dict[str, int]
+    judgments: dict[str, int]
 
 
 class SpecDataset(pydantic.BaseModel):
-    """One spec's queries and the judgements for each split."""
+    """One spec's queries and the judgments for each split."""
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
     name: str
     queries: dict[str, Query]
     # Split, then query id, then operation name, to its grade.
-    judgements: dict[Split, dict[str, dict[str, int]]]
+    judgments: dict[Split, dict[str, dict[str, int]]]
 
     def judged_queries(self, split: Split) -> list[JudgedQuery]:
-        """The queries of ``split`` with their judgements, in file order."""
+        """The queries of ``split`` with their judgments, in file order."""
         return [
-            JudgedQuery(query=self.queries[query_id], judgements=judgements)
-            for query_id, judgements in self.judgements[split].items()
+            JudgedQuery(query=self.queries[query_id], judgments=judgments)
+            for query_id, judgments in self.judgments[split].items()
         ]
 
     def judged_operations(self) -> set[str]:
         """Every operation any split judges relevant."""
-        return {name for by_query in self.judgements.values() for judged in by_query.values() for name in judged}
+        return {name for by_query in self.judgments.values() for judged in by_query.values() for name in judged}
 
 
 class Benchmark(pydantic.BaseModel):
@@ -137,7 +137,7 @@ def load(root: pathlib.Path) -> Benchmark:
     """Load and validate the benchmark in ``root``, raising ``DatasetError`` on any inconsistency.
 
     Each spec's files follow BEIR's layout, so other retrieval tools read them unchanged.
-    ``specs/<spec>/queries.jsonl`` holds one query per line, and ``specs/<spec>/qrels/<split>.tsv`` holds its graded judgements,
+    ``specs/<spec>/queries.jsonl`` holds one query per line, and ``specs/<spec>/qrels/<split>.tsv`` holds its graded judgments,
     each corpus id an operation name as ``search_operations`` returns it.
     """
     manifest = load_manifest(root)
@@ -158,7 +158,7 @@ def load_manifest(root: pathlib.Path) -> Manifest:
 
 
 def spec_directory(root: pathlib.Path, spec: str) -> pathlib.Path:
-    """The directory holding ``spec``'s queries, judgements, and annotations."""
+    """The directory holding ``spec``'s queries, judgments, and annotations."""
     return root / SPECS_DIRECTORY / spec
 
 
@@ -174,24 +174,24 @@ def write_spec_dataset(root: pathlib.Path, spec_dataset: SpecDataset) -> None:
         with (directory / QRELS_DIRECTORY / f'{split}.tsv').open('w', encoding='utf-8', newline='') as file:
             writer = csv.writer(file, delimiter='\t', lineterminator='\n')
             writer.writerow(QRELS_HEADER)
-            for query_id, judgements in spec_dataset.judgements[split].items():
-                for operation, grade in sorted(judgements.items(), key=lambda item: (-item[1], item[0])):
+            for query_id, judgments in spec_dataset.judgments[split].items():
+                for operation, grade in sorted(judgments.items(), key=lambda item: (-item[1], item[0])):
                     writer.writerow([query_id, operation, grade])
 
 
 def _load_spec_dataset(root: pathlib.Path, name: str) -> SpecDataset:
     directory = spec_directory(root, name)
     queries = _load_queries(directory / QUERIES_FILE)
-    judgements: dict[Split, dict[str, dict[str, int]]] = {
-        split: _load_judgements(directory / QRELS_DIRECTORY / f'{split}.tsv', queries) for split in SPLITS
+    judgments: dict[Split, dict[str, dict[str, int]]] = {
+        split: _load_judgments(directory / QRELS_DIRECTORY / f'{split}.tsv', queries) for split in SPLITS
     }
-    in_both = set(judgements['dev']) & set(judgements['test'])
+    in_both = set(judgments['dev']) & set(judgments['test'])
     if in_both:
         raise DatasetError(f'{name}: queries {sorted(in_both)} are judged in both dev and test')
-    unjudged = set(queries) - set(judgements['dev']) - set(judgements['test'])
+    unjudged = set(queries) - set(judgments['dev']) - set(judgments['test'])
     if unjudged:
-        raise DatasetError(f'{name}: queries {sorted(unjudged)} have no judgements')
-    return SpecDataset(name=name, queries=queries, judgements=judgements)
+        raise DatasetError(f'{name}: queries {sorted(unjudged)} have no judgments')
+    return SpecDataset(name=name, queries=queries, judgments=judgments)
 
 
 def _load_queries(path: pathlib.Path) -> dict[str, Query]:
@@ -220,8 +220,8 @@ def _load_queries(path: pathlib.Path) -> dict[str, Query]:
     return queries
 
 
-def _load_judgements(path: pathlib.Path, queries: typing.Mapping[str, Query]) -> dict[str, dict[str, int]]:
-    judgements: dict[str, dict[str, int]] = {}
+def _load_judgments(path: pathlib.Path, queries: typing.Mapping[str, Query]) -> dict[str, dict[str, int]]:
+    judgments: dict[str, dict[str, int]] = {}
     with path.open(encoding='utf-8', newline='') as file:
         reader = csv.DictReader(file, delimiter='\t')
         if reader.fieldnames != QRELS_HEADER:
@@ -236,8 +236,8 @@ def _load_judgements(path: pathlib.Path, queries: typing.Mapping[str, Query]) ->
                 raise DatasetError(f'{location}: unknown query id {query_id!r}')
             if grade not in GRADES:
                 raise DatasetError(f'{location}: grade {grade} is not one of {list(GRADES)}')
-            judgements.setdefault(query_id, {})[operation] = grade
-    without_answer = sorted(query_id for query_id, judged in judgements.items() if ANSWER_GRADE not in judged.values())
+            judgments.setdefault(query_id, {})[operation] = grade
+    without_answer = sorted(query_id for query_id, judged in judgments.items() if ANSWER_GRADE not in judged.values())
     if without_answer:
         raise DatasetError(f'{path}: queries {without_answer} have no operation graded {ANSWER_GRADE}')
-    return judgements
+    return judgments

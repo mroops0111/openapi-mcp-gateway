@@ -70,7 +70,7 @@ class UpstreamOperationCall:
        to send the user to sign in again, and it never does by default.
     4. **Shape the Response**: :class:`ResponseShaper` turns a successful body into the tool result.
 
-    A call takes the sanitised parameter names as keyword arguments,
+    A call takes the sanitized parameter names as keyword arguments,
     plus ``ctx`` for the MCPServer-injected :class:`Context`.
     Shaping follows ``operation``, and the request follows ``spec_operation``, the operation before shaping,
     which defaults to ``operation``.
@@ -142,8 +142,21 @@ class UpstreamOperationCall:
         credentials = self._credentials
         # Header names ignore case, so a later source replaces an earlier one's header however either spells it.
         # A credential comes last, so an argument the model fills in never replaces it.
+        # The body's media type goes after the header arguments, so an argument cannot send it as another type.
+        # A ``Content-Type`` the server's config sets wins over the spec's, since it corrects a spec that declares it wrongly.
+        body_headers = {}
+        if request.body is not None:
+            configured = next(
+                (value for name, value in connection.headers.items() if name.lower() == 'content-type'), None
+            )
+            body_headers = {'Content-Type': configured or request.body.media_type}
         headers = _merge_headers(
-            connection.headers, _trace_context_headers(context), request.headers, auth_headers, credentials.headers
+            connection.headers,
+            _trace_context_headers(context),
+            request.headers,
+            body_headers,
+            auth_headers,
+            credentials.headers,
         )
         cookie_header_name = next((name for name in headers if name.lower() == 'cookie'), 'Cookie')
         cookie = credentials.merged_cookie_header(headers.pop(cookie_header_name, None))
@@ -154,7 +167,7 @@ class UpstreamOperationCall:
             self._method,
             request.path,
             query_string=_with_query_credentials(request.query_string, credentials.query),
-            data=request.body or None,
+            body=request.body,
             headers=headers,
             redacted_query=credentials.query.keys(),
         )

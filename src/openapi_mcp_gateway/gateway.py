@@ -110,7 +110,7 @@ class Gateway:
             url=store_config.redis_url,
             prefix=store_config.key_prefix,
         )
-        logger.debug('Token store initialised: type=%s prefix=%s', store_config.type, store_config.key_prefix)
+        logger.debug('Token store initialized: type=%s prefix=%s', store_config.type, store_config.key_prefix)
 
     @classmethod
     def from_config(
@@ -202,7 +202,7 @@ class Gateway:
         return tuple(self._servers)
 
     def describe(self) -> dict[str, typing.Any]:
-        """Return what this gateway would serve, as plain JSON-serialisable data.
+        """Return what this gateway would serve, as plain JSON-serializable data.
 
         The stable counterpart to ``--dry-run --output json``, which emits exactly this document.
         Prefer it over ``describe_servers``, whose bundle type is internal and whose shape is not a promise.

@@ -129,10 +129,10 @@ class RequestShaper:
 
     def __init__(self, operation: OperationInfo, input_schema: dict[str, typing.Any] | None = None) -> None:
         path_parameters, query_parameters, header_parameters, body_parameters = split_by_location(operation.parameters)
-        self._path_parameters = _parameters_keyed_by_sanitised_name(path_parameters)
-        self._query_parameters = _parameters_keyed_by_sanitised_name(query_parameters)
-        self._header_parameters = _parameters_keyed_by_sanitised_name(header_parameters)
-        self._body_parameters = _parameters_keyed_by_sanitised_name(body_parameters)
+        self._path_parameters = _parameters_keyed_by_sanitized_name(path_parameters)
+        self._query_parameters = _parameters_keyed_by_sanitized_name(query_parameters)
+        self._header_parameters = _parameters_keyed_by_sanitized_name(header_parameters)
+        self._body_parameters = _parameters_keyed_by_sanitized_name(body_parameters)
         # A ``null`` default sends nothing, so it is not injected.
         self._injected_defaults = {
             sanitize_name(parameter.name): parameter.schema_['default']
@@ -259,24 +259,24 @@ def _tweak_spec_parameter(parameter: ParameterInfo, param_override: ParamOverrid
     return parameter
 
 
-def _parameters_keyed_by_sanitised_name(parameters: list[ParameterInfo]) -> dict[str, ParameterInfo]:
-    """Build a lookup from sanitised parameter name to the original :class:`ParameterInfo`."""
+def _parameters_keyed_by_sanitized_name(parameters: list[ParameterInfo]) -> dict[str, ParameterInfo]:
+    """Build a lookup from sanitized parameter name to the original :class:`ParameterInfo`."""
     return {sanitize_name(parameter.name): parameter for parameter in parameters}
 
 
 def _arguments_by_spec_name(
-    arguments: dict[str, typing.Any], parameters_by_sanitised_name: dict[str, ParameterInfo]
+    arguments: dict[str, typing.Any], parameters_by_sanitized_name: dict[str, ParameterInfo]
 ) -> dict[str, typing.Any]:
-    """Pick the ``arguments`` that ``parameters_by_sanitised_name`` declares, keyed by the original API name."""
+    """Pick the ``arguments`` that ``parameters_by_sanitized_name`` declares, keyed by the original API name."""
     return {
-        parameter.name: arguments[sanitised_name]
-        for sanitised_name, parameter in parameters_by_sanitised_name.items()
-        if sanitised_name in arguments
+        parameter.name: arguments[sanitized_name]
+        for sanitized_name, parameter in parameters_by_sanitized_name.items()
+        if sanitized_name in arguments
     }
 
 
 def _to_jsonable(value: typing.Any) -> typing.Any:
-    """Recursively convert pydantic models into plain JSON-serialisable structures.
+    """Recursively convert pydantic models into plain JSON-serializable structures.
 
     ``schema_to_python_type`` turns an object-shaped parameter into a dynamic pydantic model,
     so the value reaching here may be a model, a list of models, or a dict whose values are models.

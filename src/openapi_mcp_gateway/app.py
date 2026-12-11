@@ -67,7 +67,7 @@ class ServerBundle(typing.NamedTuple):
     policy_summary: str = 'no filter'
 
     def describe(self) -> dict[str, typing.Any]:
-        """Return what this server would serve, as plain JSON-serialisable data.
+        """Return what this server would serve, as plain JSON-serializable data.
 
         Only the registration-time facts, never the live objects, so the result needs no custom encoder.
         ``Gateway.describe`` is the public entry point.
@@ -118,7 +118,7 @@ def build_mcp_asgi_app(
 ) -> typing.Any:
     """Build the Starlette ASGI app for ``mcp`` under ``transport``.
 
-    Centralises the ``sse`` vs ``streamable-http`` choice, and the ``transport_security`` argument.
+    Centralizes the ``sse`` vs ``streamable-http`` choice, and the ``transport_security`` argument.
     mcp v2 moved that argument off the ``MCPServer`` constructor onto these factory methods.
     ``host`` is the address the gateway binds, or ``None`` when it is mounted into an app someone else serves.
     """

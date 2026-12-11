@@ -167,7 +167,7 @@ class TestBuildOAuthFlow:
         assert server_of(setup.provider).tokens.policy.access_token_ttl == 3600
         assert server_of(setup.provider).tokens.policy.refresh_token_ttl == 86400
 
-    def test_authorization_code_honours_configured_token_ttls(self):
+    def test_authorization_code_honors_configured_token_ttls(self):
         """``auth.mcp.access_token_ttl`` and ``refresh_token_ttl`` reach the provider."""
         entry = server_entry(
             AuthConfig(

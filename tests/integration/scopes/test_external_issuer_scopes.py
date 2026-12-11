@@ -30,7 +30,7 @@ UPSTREAM_CEILING = ['read:products', 'write:products']
 
 @pytest.fixture
 def identity_provider(signing_key) -> typing.Iterator[FakeIdentityProvider]:
-    """The organisation's issuer, served for the length of a test."""
+    """The organization's issuer, served for the length of a test."""
     provider = FakeIdentityProvider(signing_key, SECRETS, {client: set(scopes) for client, scopes in GRANTABLE.items()})
     with serve_identity_provider(provider):
         yield provider

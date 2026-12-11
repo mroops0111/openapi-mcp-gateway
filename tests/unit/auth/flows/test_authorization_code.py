@@ -454,7 +454,7 @@ class TestUpstreamAuthorizationResponseIssuer:
                 return None, post_mock
 
     async def test_mismatched_iss_is_rejected_before_the_code_is_redeemed(self, make_provider, mcp_client_info):
-        """A response naming another issuer never reaches the token endpoint, the mix-up defence."""
+        """A response naming another issuer never reaches the token endpoint, the mix-up defense."""
         provider = make_provider(upstream_issuer=ISSUER)
         upstream_url = await begin_upstream(provider, mcp_client_info)
 
@@ -463,8 +463,8 @@ class TestUpstreamAuthorizationResponseIssuer:
         assert result is None
         post_mock.assert_not_awaited()
 
-    async def test_iss_is_compared_without_normalisation(self, make_provider, mcp_client_info):
-        """A trailing slash is a different issuer, since RFC 9207 forbids normalising before comparison."""
+    async def test_iss_is_compared_without_normalization(self, make_provider, mcp_client_info):
+        """A trailing slash is a different issuer, since RFC 9207 forbids normalizing before comparison."""
         provider = make_provider(upstream_issuer=ISSUER)
         upstream_url = await begin_upstream(provider, mcp_client_info)
 
@@ -493,7 +493,7 @@ class TestUpstreamAuthorizationResponseIssuer:
         assert result is not None
 
     async def test_without_a_configured_issuer_a_present_iss_cannot_be_checked(self, provider, mcp_client_info):
-        """Behaviour is unchanged for a config that names no upstream issuer."""
+        """Behavior is unchanged for a config that names no upstream issuer."""
         upstream_url = await begin_upstream(provider, mcp_client_info)
 
         result, _ = await self._callback_outcome(provider, upstream_url, ATTACKER_URL)

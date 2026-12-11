@@ -2,9 +2,12 @@ import json
 import re
 import typing
 
+import httpx
 import pytest
 
-from openapi_mcp_gateway.openapi import OperationInfo, ParameterInfo
+from openapi_mcp_gateway.exposure import UpstreamConnection
+from openapi_mcp_gateway.openapi import OperationInfo, ParameterInfo, RequestBodyInfo
+from tests.constants import API_URL
 from tests.operation import query_parameter, register_tool, shaped_operation
 from tests.tool_result import text_of
 
@@ -41,7 +44,7 @@ class TestQuerySerialization:
         )
 
     async def test_forwarded_arguments_go_out_under_their_spec_name(self, upstream_requests):
-        """A request expression forwarding ``$`` sends a sanitised argument name as the spec names it."""
+        """A request expression forwarding ``$`` sends a sanitized argument name as the spec names it."""
         operation = shaped_operation([query_parameter('fields[account]', explode=False)], request='$')
         query = await self._sent_query(upstream_requests, operation, {'fields_account_': ['a', 'b']})
         assert query == 'fields%5Baccount%5D=a,b'
@@ -56,6 +59,17 @@ class TestQuerySerialization:
         query = await self._sent_query(upstream_requests, operation, {'opt_fields': ['a', 'b'], 'name': 'n'})
         assert query == 'opt_fields=a,b'
         assert json.loads(upstream_requests[-1].content) == {'name': 'n'}
+
+    async def test_deep_object_goes_in_brackets(self, upstream_requests):
+        """Stripe's ``created`` range and ``expand`` list, in the bracket convention Stripe reads."""
+        created = query_parameter('created', schema={'type': 'object'}, style='deepObject', explode=True)
+        expand = query_parameter('expand', style='deepObject', explode=True)
+        query = await self._sent_query(
+            upstream_requests,
+            shaped_operation([created, expand]),
+            {'created': {'gt': 5, 'lte': 9}, 'expand': ['data.customer']},
+        )
+        assert query == 'created%5Bgt%5D=5&created%5Blte%5D=9&expand%5B0%5D=data.customer'
 
     async def test_undeclared_object_keeps_its_key(self, upstream_requests):
         """An object under a request key no parameter declares is sent whole as JSON under that key."""
@@ -240,7 +254,7 @@ class TestArgumentsTheRequestCannotCarry:
         text = await self._refused(upstream_requests, operation, {'q': 'x'})
         assert text == 'These path parameters have no value: id'
 
-    async def test_request_expression_may_name_a_placeholder_by_its_sanitised_name(self, upstream_requests):
+    async def test_request_expression_may_name_a_placeholder_by_its_sanitized_name(self, upstream_requests):
         """A ``request`` expression may name ``{thing-id}`` as ``thing_id``, as it may a header or query parameter."""
         operation = self._path_operation(
             '/things/{thing-id}',
@@ -261,3 +275,153 @@ class TestArgumentsTheRequestCannotCarry:
         request = await self._sent(upstream_requests, operation, {})
         assert request.url.query == b''
         assert 'X-Trace' not in request.headers
+
+
+# A form body whose ``metadata`` declares ``deepObject``, as Stripe's do.
+_FORM_BODY = RequestBodyInfo(media_type='application/x-www-form-urlencoded', encoding='form', layout='per_property')
+_SINGLE_PARAMETER_JSON_PATCH = RequestBodyInfo(
+    media_type='application/json-patch+json',
+    encoding='json',
+    layout='single_parameter',
+    required=True,
+    parameter='body',
+)
+
+
+def _form_operation(**fields) -> OperationInfo:
+    return shaped_operation(
+        [
+            ParameterInfo(name='email', location='body', schema={'type': 'string'}),
+            ParameterInfo(
+                name='metadata',
+                location='body',
+                schema={'type': 'object'},
+                declared_style='deepObject',
+                declared_explode=True,
+            ),
+        ],
+        method='post',
+        request_body=_FORM_BODY,
+        **fields,
+    )
+
+
+def _patch_operation(**fields) -> OperationInfo:
+    return shaped_operation(
+        [
+            ParameterInfo(name='id', location='path', required=True, schema={'type': 'string'}),
+            ParameterInfo(name='body', location='body', required=True, schema={'type': 'array', 'items': {}}),
+        ],
+        method='patch',
+        path='/things/{id}',
+        request_body=_SINGLE_PARAMETER_JSON_PATCH,
+        **fields,
+    )
+
+
+class TestRequestBodies:
+    """The body goes out in the media type its operation chose, laid out by its parameters."""
+
+    async def test_form_fields_are_sent_url_encoded(self, upstream_requests):
+        result = await register_tool(_form_operation()).call({'email': 'a@b.c', 'metadata': {'order': 7}})
+        assert result.is_error is False
+        request = upstream_requests[-1]
+        assert request.headers['content-type'] == 'application/x-www-form-urlencoded'
+        assert request.content == b'email=a%40b.c&metadata%5Border%5D=7'
+
+    async def test_a_request_expression_fills_form_fields(self, upstream_requests):
+        operation = _form_operation(
+            params={'who': {'type': 'string'}}, params_strategy='replace', request='{"email": who, "note": "hi"}'
+        )
+        await register_tool(operation).call({'who': 'a@b.c'})
+        assert upstream_requests[-1].content == b'email=a%40b.c&note=hi'
+
+    async def test_a_single_parameter_body_is_sent_as_its_value(self, upstream_requests):
+        patch = [{'op': 'replace', 'path': '/name', 'value': 'x'}]
+        result = await register_tool(_patch_operation()).call({'id': '7', 'body': patch})
+        assert result.is_error is False
+        request = upstream_requests[-1]
+        assert request.url.path == '/things/7'
+        assert request.headers['content-type'] == 'application/json-patch+json'
+        assert json.loads(request.content) == patch
+
+    async def test_a_request_expression_fills_the_body_parameter_by_its_name(self, upstream_requests):
+        operation = _patch_operation(
+            params={'id': {'type': 'string'}, 'name': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"id": id, "body": [{"op": "replace", "path": "/name", "value": name}]}',
+        )
+        await register_tool(operation).call({'id': '7', 'name': 'x'})
+        assert json.loads(upstream_requests[-1].content) == [{'op': 'replace', 'path': '/name', 'value': 'x'}]
+
+    async def test_other_keys_beside_a_body_parameter_make_an_object(self, upstream_requests):
+        """An expression written before one parameter could hold a body, for a ``oneOf`` body, still sends its keys."""
+        operation = shaped_operation(
+            [ParameterInfo(name='body', location='body', schema={'oneOf': [{'type': 'object'}, {'type': 'array'}]})],
+            method='post',
+            params={'name': {'type': 'string'}},
+            params_strategy='replace',
+            request='{"name": name, "email": "e@x"}',
+            request_body=RequestBodyInfo(
+                media_type='application/json', encoding='json', layout='single_parameter', parameter='body'
+            ),
+        )
+        result = await register_tool(operation).call({'name': 'n'})
+        assert result.is_error is False
+        assert json.loads(upstream_requests[-1].content) == {'name': 'n', 'email': 'e@x'}
+
+    async def test_the_body_parameter_beside_other_keys_is_refused(self, upstream_requests):
+        operation = _patch_operation(request='{"id": id, "body": body, "stray": 1}')
+        result = await register_tool(operation).call({'id': '7', 'body': []})
+        assert result.is_error is True
+        assert 'stray' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_a_value_the_media_type_cannot_carry_is_refused(self, upstream_requests):
+        operation = shaped_operation(
+            [ParameterInfo(name='body', location='body', schema={'type': 'object'})],
+            method='post',
+            request='{"body": ["not", "an", "object"]}',
+            request_body=RequestBodyInfo(
+                media_type='application/x-www-form-urlencoded',
+                encoding='form',
+                layout='single_parameter',
+                parameter='body',
+            ),
+        )
+        result = await register_tool(operation).call({})
+        assert result.is_error is True
+        assert 'object of fields' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_a_header_argument_cannot_change_the_body_media_type(self, upstream_requests):
+        operation = shaped_operation(
+            [
+                ParameterInfo(name='Content-Type', location='header', schema={'type': 'string'}),
+                ParameterInfo(name='email', location='body', schema={'type': 'string'}),
+            ],
+            method='post',
+            request_body=_FORM_BODY,
+        )
+        await register_tool(operation).call({'Content_Type': 'application/json', 'email': 'a'})
+        assert upstream_requests[-1].headers.get_list('content-type') == ['application/x-www-form-urlencoded']
+
+    async def test_a_content_type_the_config_sets_wins_over_the_spec(self, mock_upstream):
+        """A server's ``headers`` can correct a spec that declares the wrong media type, as before."""
+        sent: list = []
+        mock_upstream(lambda request: sent.append(request) or httpx.Response(200, json={}))
+        operation = _form_operation()
+        connection = UpstreamConnection(base_url=API_URL, headers={'content-type': 'application/vnd.api+json'})
+        await register_tool(operation, connection=connection).call({'email': 'a'})
+        assert sent[-1].headers.get_list('content-type') == ['application/vnd.api+json']
+
+    async def test_no_body_is_sent_without_body_arguments(self, upstream_requests):
+        await register_tool(_form_operation()).call({})
+        request = upstream_requests[-1]
+        assert request.content == b''
+        assert 'content-type' not in request.headers
+
+    async def test_a_get_sends_leftover_expression_keys_in_the_query(self, upstream_requests):
+        operation = shaped_operation([], request='{"page": 2}')
+        await register_tool(operation).call({})
+        assert upstream_requests[-1].url.query == b'page=2'

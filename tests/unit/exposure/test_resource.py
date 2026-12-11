@@ -127,8 +127,8 @@ class TestResourceReadFunctionSignature:
         fn = build_resource_read_function(operation, UpstreamConnection(base_url=API_URL))
         assert list(inspect.signature(fn).parameters) == []
 
-    def test_dashed_path_param_sanitised(self):
-        """Sanitised identifier appears on the signature, matching the URI template's placeholder."""
+    def test_dashed_path_param_sanitized(self):
+        """Sanitized identifier appears on the signature, matching the URI template's placeholder."""
         operation = OperationInfo(
             operation_id='get_team',
             method='get',
@@ -256,7 +256,7 @@ class TestResourceRead:
         assert await read_fn() == body
 
     async def test_dashed_path_param_substituted_with_original_name(self, mock_upstream):
-        """Sanitised identifier on the signature maps back to the original placeholder on the URL."""
+        """Sanitized identifier on the signature maps back to the original placeholder on the URL."""
         captured: dict = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

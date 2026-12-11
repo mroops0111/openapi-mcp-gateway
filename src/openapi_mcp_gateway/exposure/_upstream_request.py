@@ -5,18 +5,24 @@ import urllib.parse
 
 from mcp.types import CallToolResult
 
-from ..openapi import OperationInfo
+from ..openapi import BODY_METHODS, OperationInfo
 from ._parameter_serialization import (
-    FormQuerySerializer,
-    QueryPair,
-    QuerySerializer,
-    UndeclaredQuerySerializer,
-    encode_query_string,
-    item_text,
-    simple_style_text,
+    SERIALIZERS_BY_STYLE,
+    UNDECLARED_STYLE_SERIALIZER,
+    EncodedPair,
+    join_pairs,
+    render_item,
+    render_simple_style,
+    spread_pairs,
 )
+from ._request_body import RequestBodyError, RequestBodyPlan
 from ._shared import sanitize_name, split_by_location
-from ._tool_result import build_path_value_error_result, build_query_override_error_result
+from ._tool_result import (
+    build_path_value_error_result,
+    build_query_override_error_result,
+    build_request_body_error_result,
+)
+from ._upstream_http import UpstreamRequestBody
 
 
 # A placeholder of a path template, holding the parameter name between its braces.
@@ -53,7 +59,8 @@ class UpstreamRequest:
     # The encoded query string, without the leading ``?``.
     query_string: str
     headers: dict[str, str]
-    body: dict[str, typing.Any]
+    # The body in the media type the spec declares, or ``None`` when the request sends none.
+    body: UpstreamRequestBody | None = None
 
 
 class UpstreamRequestBuilder:
@@ -61,14 +68,6 @@ class UpstreamRequestBuilder:
 
     It is built from the operation before shaping, since shaping changes what the LLM sees, not what the upstream takes.
     """
-
-    # The serializer behind each query style the parser keeps.
-    # A new style is a new ``QuerySerializer`` here and a new entry in ``openapi``'s sendable styles.
-    _QUERY_SERIALIZERS_BY_STYLE: typing.ClassVar[dict[str, QuerySerializer]] = {
-        'form': FormQuerySerializer(),
-    }
-    # The serializer of every key a request expression adds that no query parameter of the spec declares.
-    _UNDECLARED_QUERY_SERIALIZER: typing.ClassVar[QuerySerializer] = UndeclaredQuerySerializer()
 
     def __init__(self, spec_operation: OperationInfo) -> None:
         self._method = spec_operation.method
@@ -83,10 +82,14 @@ class UpstreamRequestBuilder:
         # The names of the path template's placeholders.
         self._placeholder_names = _PATH_PLACEHOLDER.findall(self._path)
         # The spec name of each placeholder and each header and query parameter,
-        # under its spec name and its sanitised name, since a ``request`` expression may name it by either.
+        # under its spec name and its sanitized name, since a ``request`` expression may name it by either.
         self._path_spec_names = _spec_names_by_either_name(self._placeholder_names)
         self._header_spec_names = _spec_names_by_either_name(parameter.name for parameter in header_parameters)
         self._query_spec_names = _spec_names_by_either_name(parameter.name for parameter in query_parameters)
+        # Only a method with a body sends one, and the plan lays it out and encodes it as the spec declares.
+        self._body_plan = (
+            RequestBodyPlan.for_operation(spec_operation) if self._method.lower() in BODY_METHODS else None
+        )
 
     def build_request(self, upstream_arguments: UpstreamArguments) -> UpstreamRequest | CallToolResult:
         """Build the request, or the error result of arguments it cannot send.
@@ -94,6 +97,7 @@ class UpstreamRequestBuilder:
         A path value is refused when it is missing, empty or holds a dot segment, see ``_build_path``.
         An object property that would override another query parameter is refused too.
         An empty array or object for a header leaves the header out, as one for a query parameter does.
+        A body that cannot be built or that its media type cannot carry is refused too.
         """
         located = self._locate(upstream_arguments.unlocated)
         path = self._build_path({**upstream_arguments.path, **located.path})
@@ -104,26 +108,27 @@ class UpstreamRequestBuilder:
             return query_string
         headers: dict[str, str] = {}
         for name, value in {**upstream_arguments.headers, **located.headers}.items():
-            text = simple_style_text(value, explode=self._header_explode.get(name, False))
+            text = render_simple_style(value, explode=self._header_explode.get(name, False))
             if text is not None:
                 headers[name] = text
-        return UpstreamRequest(
-            path=path,
-            query_string=query_string,
-            headers=headers,
-            body={**upstream_arguments.body, **located.body},
-        )
+        body = None
+        if self._body_plan is not None:
+            try:
+                body = self._body_plan.encode({**upstream_arguments.body, **located.body})
+            except RequestBodyError as error:
+                return build_request_body_error_result(str(error))
+        return UpstreamRequest(path=path, query_string=query_string, headers=headers, body=body)
 
     def _locate(self, unlocated: dict[str, typing.Any]) -> UpstreamArguments:
         """Place a ``request`` expression's result by the spec, dropping ``None`` values.
 
         A key that names a path-template placeholder, or a header or query parameter,
-        by spec or sanitised name, goes there under its spec name.
+        by spec or sanitized name, goes there under its spec name.
         Every other key becomes a query parameter for a body-less method (GET, DELETE, HEAD),
-        or a JSON body field otherwise.
+        and the body's layout places it otherwise:
+        a field of an object body, or the body itself when it names the single parameter that holds it.
         """
         located = UpstreamArguments()
-        method_has_body = self._method.lower() in ('post', 'put', 'patch')
         for key, value in unlocated.items():
             if value is None:
                 continue
@@ -133,10 +138,10 @@ class UpstreamRequestBuilder:
                 located.headers[self._header_spec_names[key]] = value
             elif key in self._query_spec_names:
                 located.query[self._query_spec_names[key]] = value
-            elif method_has_body:
-                located.body[key] = value
-            else:
+            elif self._body_plan is None:
                 located.query[key] = value
+            else:
+                located.body[self._body_plan.layout.locate(key)] = value
         return located
 
     def _build_path(self, path_arguments: dict[str, typing.Any]) -> str | CallToolResult:
@@ -169,8 +174,8 @@ class UpstreamRequestBuilder:
     def _path_text(self, name: str, value: typing.Any) -> str | None:
         """Render one path value, encoding a lone value but for the characters ``_PATH_VALUE_SAFE`` keeps."""
         if isinstance(value, (list, dict)):
-            return simple_style_text(value, explode=self._path_explode.get(name, False))
-        return urllib.parse.quote(item_text(value), safe=_PATH_VALUE_SAFE)
+            return render_simple_style(value, explode=self._path_explode.get(name, False))
+        return urllib.parse.quote(render_item(value), safe=_PATH_VALUE_SAFE)
 
     def _encode_query_string(self, query_arguments: dict[str, typing.Any]) -> str | CallToolResult:
         """Encode query arguments keyed by spec name as the query string, without the leading ``?``.
@@ -178,26 +183,20 @@ class UpstreamRequestBuilder:
         An exploded object spreads into its own property names,
         so one that names another query parameter is refused rather than allowed to override it.
         """
-        query_pairs: list[QueryPair] = []
-        overriding_properties: list[str] = []
-        for name, value in query_arguments.items():
-            for pair in self._query_pairs(name, value):
-                if pair.name != name and pair.name in self._query_parameters:
-                    overriding_properties.append(f'{name}.{pair.name}')
-                query_pairs.append(pair)
-        if overriding_properties:
-            return build_query_override_error_result(overriding_properties)
-        return encode_query_string(query_pairs)
+        spread = spread_pairs(query_arguments, self._query_pairs, self._query_parameters)
+        if spread.overriding_properties:
+            return build_query_override_error_result(spread.overriding_properties)
+        return join_pairs(spread.pairs)
 
-    def _query_pairs(self, name: str, value: typing.Any) -> list[QueryPair]:
+    def _query_pairs(self, name: str, value: typing.Any) -> list[EncodedPair]:
         """Return the pairs ``value`` is sent as, in the style and explode of the spec parameter ``name``."""
         parameter = self._query_parameters.get(name)
         if parameter is None:
             # No parameter declares the key, so it takes ``form``'s default, which explodes.
-            return self._UNDECLARED_QUERY_SERIALIZER.pairs(name, value, explode=True)
-        return self._QUERY_SERIALIZERS_BY_STYLE[parameter.style].pairs(name, value, explode=parameter.explode)
+            return UNDECLARED_STYLE_SERIALIZER.pairs(name, value, explode=True)
+        return SERIALIZERS_BY_STYLE[parameter.style].pairs(name, value, explode=parameter.explode)
 
 
 def _spec_names_by_either_name(names: typing.Iterable[str]) -> dict[str, str]:
-    """Map each spec name and its sanitised name to the spec name."""
+    """Map each spec name and its sanitized name to the spec name."""
     return {key: name for name in names for key in (sanitize_name(name), name)}

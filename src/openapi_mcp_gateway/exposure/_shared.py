@@ -130,7 +130,7 @@ def schema_to_python_type(
     A ``type: object`` fragment with ``properties`` becomes a dynamic pydantic model,
     so its nested fields, their descriptions, and required-ness survive into the JSON Schema for the LLM.
     Without that step the object would collapse to ``dict[str, typing.Any]`` and the LLM would guess every field.
-    A fragment with neither a recognised ``type`` nor a union resolves to ``typing.Any``.
+    A fragment with neither a recognized ``type`` nor a union resolves to ``typing.Any``.
 
     ``name_hint`` becomes the generated model's class name, with a numeric suffix if another model has it,
     unless ``name_claimed`` says the caller already claimed it.
@@ -234,10 +234,10 @@ def split_by_location(
     )
 
 
-def iter_unique_sanitised_parameters(
+def iter_unique_sanitized_parameters(
     parameters: typing.Iterable[ParameterInfo],
 ) -> typing.Iterator[tuple[str, ParameterInfo]]:
-    """Yield ``(sanitised_name, parameter)`` for each parameter, skipping repeats of the same sanitised name."""
+    """Yield ``(sanitized_name, parameter)`` for each parameter, skipping repeats of the same sanitized name."""
     seen_parameter_names: set[str] = set()
     for parameter in parameters:
         parameter_name = sanitize_name(parameter.name)
@@ -255,7 +255,7 @@ def get_override(operation: OperationInfo, kind: typing.Literal['tool', 'resourc
 def derive_name(operation: OperationInfo, override_name: str | None) -> str:
     """Return the MCP-side identifier for ``operation``, honoring an explicit override.
 
-    With no override, derives the name from ``operationId`` (underscored and sanitised).
+    With no override, derives the name from ``operationId`` (underscored and sanitized).
     Shared by tool, resource, and meta-tool exposure modes.
     """
     if override_name:
@@ -277,14 +277,14 @@ def derive_description(operation: OperationInfo, override_description: str | Non
 def build_input_schema(operation: OperationInfo) -> dict[str, typing.Any]:
     """Build the JSON Schema describing ``operation`` inputs, the one a tool advertises and enforces.
 
-    Dedupes properties by sanitised name and only emits ``required`` when at least one parameter is required.
+    Dedupes properties by sanitized name and only emits ``required`` when at least one parameter is required.
     A component reached more than once is carried under ``$defs``, see ``_with_shared_defs``.
     Used by the static tool exposure as the advertised ``inputSchema``,
     and by the dynamic tool exposure to advertise per-operation input shapes through the ``get_operation`` meta-tool.
     """
     properties: dict[str, typing.Any] = {}
     required_property_names: list[str] = []
-    for parameter_name, parameter in iter_unique_sanitised_parameters(operation.parameters):
+    for parameter_name, parameter in iter_unique_sanitized_parameters(operation.parameters):
         if not parameter.visible:
             continue
         property_schema = dict(parameter.schema_) if parameter.schema_ else {'type': 'string'}

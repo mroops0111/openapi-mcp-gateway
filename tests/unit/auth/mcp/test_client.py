@@ -125,7 +125,7 @@ class TestRedirectUris:
     def test_a_near_miss_of_a_registered_uri_is_refused(self, registered, redirect_uri):
         """No prefix, suffix, or added query matches, as the MCP Security Best Practices require.
 
-        The SDK does the matching, so this pins its behaviour for both kinds of client.
+        The SDK does the matching, so this pins its behavior for both kinds of client.
         """
         client = (
             _pre_registered(redirect_uris=[WEB_CALLBACK])

@@ -354,7 +354,7 @@ class TestTokenResource:
 
 
 class TestTokenOrigin:
-    """MCP codes and tokens are honoured only by the server, and against the upstream, that issued them."""
+    """MCP codes and tokens are honored only by the server, and against the upstream, that issued them."""
 
     async def test_a_token_minted_by_one_server_is_refused_by_another(self, make_provider, mcp_client_info):
         """Otherwise one server's token would unlock the upstream credential mapped behind it on another."""

@@ -39,7 +39,7 @@ def _reset_loggers():
 
 
 class TestLoggingFlags:
-    """CLI behaviour around ``--log-*``, ``-v`` and ``-q`` flags."""
+    """CLI behavior around ``--log-*``, ``-v`` and ``-q`` flags."""
 
     def test_help_lists_logging_options(self):
         """``--help`` advertises every logging-related flag."""
@@ -56,7 +56,7 @@ class TestLoggingFlags:
         assert logging.getLogger().level == logging.INFO
 
     def test_log_level_explicit(self):
-        """``--log-level ERROR`` is honoured on the root logger."""
+        """``--log-level ERROR`` is honored on the root logger."""
         result, _ = _run('--spec', str(SHOP_SPEC), '--name', 'products', '--log-level', 'ERROR')
         assert result.exit_code == 0, result.output
         assert logging.getLogger().level == logging.ERROR
@@ -455,7 +455,7 @@ class TestPolicySummary:
 
 
 class TestDryRunJsonOutput:
-    """``--output json`` exists so a caller does not have to parse a coloured table."""
+    """``--output json`` exists so a caller does not have to parse a colored table."""
 
     def _describe(self, *extra: str) -> dict:
         result, _ = _run('--spec', str(SHOP_SPEC), '--name', 'products', '--dry-run', '--output', 'json', *extra)

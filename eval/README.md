@@ -30,7 +30,7 @@ eval/src/openapi_mcp_gateway_eval/
   errors.py                           the error every benchmark's bad data raises
   provenance.py                       the record a model's run keeps beside the data it wrote
   search_ranking/
-    dataset.py                        the manifest, queries, and judgements, loaded and validated
+    dataset.py                        the manifest, queries, and judgments, loaded and validated
     metrics.py                        Metric and its kinds, nDCG, reciprocal rank, and recall
     scoring.py                        the metrics this benchmark reports
     variants.py                       Variant and its kinds: the gateway's search, Pydantic AI's, a random floor
@@ -40,7 +40,7 @@ eval/src/openapi_mcp_gateway_eval/
     gate_scores.py                    the gated scores CI compares against
     overlap.py                        how much of its answer's wording a query repeats
     annotations/
-      merge.py                        two annotators' judgements merged into one set, and their agreement
+      merge.py                        two annotators' judgments merged into one set, and their agreement
       annotators.py                   Annotator and its roles, each a Pydantic AI agent with a context of its own
       pipeline.py                     every role in turn on each spec, with the specs side by side
   tool_calling/
@@ -76,7 +76,7 @@ uv run omgw benchmark search-ranking run --split dev --variant default
 uv run omgw benchmark search-ranking check                   # what CI runs, calling no model
 ```
 
-`run` ranks every query of a split under every variant. `check` checks the data and compares the gated variant with its gate scores. `generate-annotations` makes the queries and judgements anew with models, which the [README](../benchmarks/search_ranking/README.md#data-provenance) walks through.
+`run` ranks every query of a split under every variant. `check` checks the data and compares the gated variant with its gate scores. `generate-annotations` makes the queries and judgments anew with models, which the [README](../benchmarks/search_ranking/README.md#data-provenance) walks through.
 
 The first run downloads about 30 MB of pinned specs into `~/.cache/openapi-mcp-gateway`, or the directory `OPENAPI_MCP_GATEWAY_CACHE` names. A run takes a few seconds after that.
 
@@ -84,7 +84,7 @@ The first run downloads about 30 MB of pinned specs into `~/.cache/openapi-mcp-g
 
 Each run reports four metrics, all from 0 to 1.
 
-- **nDCG@10**: the headline, as in BEIR, since it uses the graded judgements.
+- **nDCG@10**: the headline, as in BEIR, since it uses the graded judgments.
 - **Recall@20**: whether the answer is on the first page of `search_operations`, which holds 20.
 - **MRR@10 and Recall@1**: count only the answer, grade `2`.
 

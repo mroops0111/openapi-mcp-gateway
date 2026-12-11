@@ -72,7 +72,7 @@ class TestPolicy:
 
 
 class TestResourceExposure:
-    """A resource declaration the gateway cannot honour refuses to start."""
+    """A resource declaration the gateway cannot honor refuses to start."""
 
     def test_post_with_expose_resource_raises(self, tmp_path):
         """A POST opted into ``expose.resource`` aborts ``Gateway.from_config`` with a clear error."""

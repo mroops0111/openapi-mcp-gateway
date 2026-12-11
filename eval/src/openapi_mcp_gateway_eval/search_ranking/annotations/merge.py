@@ -10,7 +10,7 @@ from ..dataset import GRADES, SPLITS, STYLES, DatasetError, Query, SpecDataset, 
 from ..metrics import ANSWER_GRADE, answers_in
 
 
-# Each spec's annotations, beside the queries and judgements built from them.
+# Each spec's annotations, beside the queries and judgments built from them.
 ANNOTATIONS_FILE = 'annotations.jsonl'
 
 # The grade an operation gets when only one annotator calls it the answer, or either judges it a lesser one.
@@ -24,7 +24,7 @@ SPLIT_SEED = 'search'
 
 
 class Adjudication(pydantic.BaseModel):
-    """The judgements a third look settled on, for a query the two annotators share no answer for."""
+    """The judgments a third look settled on, for a query the two annotators share no answer for."""
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
@@ -34,7 +34,7 @@ class Adjudication(pydantic.BaseModel):
     @pydantic.field_validator('relevant')
     @classmethod
     def _validate_relevant(cls, relevant: dict[str, int]) -> dict[str, int]:
-        """Refuse a grade outside 1 and 2, or judgements with no answer, as a merged query would be refused."""
+        """Refuse a grade outside 1 and 2, or judgments with no answer, as a merged query would be refused."""
         wrong_grades = sorted(grade for grade in relevant.values() if grade not in GRADES)
         if wrong_grades:
             raise ValueError(f'grades {wrong_grades} are not one of {list(GRADES)}')
@@ -44,7 +44,7 @@ class Adjudication(pydantic.BaseModel):
 
 
 class Annotation(pydantic.BaseModel):
-    """One query as annotated, with its text and style, both annotators' judgements, and any adjudication."""
+    """One query as annotated, with its text and style, both annotators' judgments, and any adjudication."""
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
@@ -63,8 +63,8 @@ class Annotation(pydantic.BaseModel):
     def query(self) -> Query:
         return Query(id=self.id, text=self.text, style=self.style)
 
-    def judgements(self) -> dict[str, int]:
-        """The merged judgements, or the adjudicated ones, raising ``DatasetError`` when neither exists.
+    def judgments(self) -> dict[str, int]:
+        """The merged judgments, or the adjudicated ones, raising ``DatasetError`` when neither exists.
 
         An operation is the answer only when both annotators call it the answer.
         It is an acceptable lesser one when either annotator judges it relevant at all.
@@ -100,16 +100,16 @@ class Agreement(pydantic.BaseModel):
 
 
 def build_spec_dataset(root: pathlib.Path, spec: str) -> tuple[SpecDataset, Agreement]:
-    """Merge the annotations of ``spec`` under ``root`` into its queries and judgements, with the agreement measured."""
+    """Merge the annotations of ``spec`` under ``root`` into its queries and judgments, with the agreement measured."""
     annotations = read_annotations(annotations_path(root, spec))
     split_by_query = assign_splits(annotations)
-    judgements: dict[Split, dict[str, dict[str, int]]] = {split: {} for split in SPLITS}
+    judgments: dict[Split, dict[str, dict[str, int]]] = {split: {} for split in SPLITS}
     for annotation in annotations:
-        judgements[split_by_query[annotation.id]][annotation.id] = annotation.judgements()
+        judgments[split_by_query[annotation.id]][annotation.id] = annotation.judgments()
     spec_dataset = SpecDataset(
         name=spec,
         queries={annotation.id: annotation.query for annotation in annotations},
-        judgements=judgements,
+        judgments=judgments,
     )
     agreement = Agreement(
         query_count=len(annotations),
@@ -137,7 +137,7 @@ def write_annotations(root: pathlib.Path, spec: str, annotations: typing.Iterabl
 def read_annotations(path: pathlib.Path) -> list[Annotation]:
     """Read one spec's annotations, one query per line, raising ``DatasetError`` on a malformed line.
 
-    The file stays in the benchmark directory, so anyone can see where each judgement came from.
+    The file stays in the benchmark directory, so anyone can see where each judgment came from.
     """
     annotations = []
     for line_number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
