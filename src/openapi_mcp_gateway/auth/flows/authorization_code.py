@@ -396,7 +396,7 @@ class AuthorizationCodeFlowHandler(OAuthFlowHandler, McpSettingsReader):
         if not oauth_flow.token_url:
             raise ValueError(f'Server "{entry.name}": authorization_code flow requires token_url.')
 
-        # The issuer as the metadata publishes it, so every URL below shares its normalised form.
+        # The issuer as the metadata publishes it, so every URL below shares its normalized form.
         server_url_base = context.issuer_url.rstrip('/')
         upstream = UpstreamAuthorizationCodeClient(
             authorization_url=oauth_flow.authorization_url,
@@ -414,7 +414,7 @@ class AuthorizationCodeFlowHandler(OAuthFlowHandler, McpSettingsReader):
         policy = build_mcp_token_policy(mcp_config)
         mcp_endpoint_scopes = policy.scopes
         # The same string the metadata publishes as ``issuer``,
-        # since RFC 9207 compares the two without any normalisation.
+        # since RFC 9207 compares the two without any normalization.
         issuer = context.issuer_url
         server_url = pydantic.AnyHttpUrl(issuer)
         clients = _build_client_directory(context, mcp_endpoint_scopes, issuer)

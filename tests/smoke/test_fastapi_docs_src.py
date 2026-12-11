@@ -62,7 +62,7 @@ async def test_http_basic_tutorial_assembles(fastapi_docs_src: pathlib.Path):
     """A security tutorial that uses ``HTTPBasic`` assembles cleanly under NullAuth.
 
     The MCP transport used by this smoke does not carry HTTP headers, so we only verify that the tool is discoverable.
-    Header passthrough behaviour itself is covered by ``tests/integration/test_fastapi.py``.
+    Header passthrough behavior itself is covered by ``tests/integration/test_fastapi.py``.
     """
     found = _import_app_matching(fastapi_docs_src, 'security', 'HTTPBasic')
     if found is None:

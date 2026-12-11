@@ -81,7 +81,7 @@ class TestBodySerialization:
         mcp = MCPServer('test')
         return ToolGenerator(mcp=mcp, connection=UpstreamConnection(base_url=API_URL)), mcp
 
-    async def test_array_of_objects_body_serialised_to_json(self, mock_upstream):
+    async def test_array_of_objects_body_serialized_to_json(self, mock_upstream):
         """An ``array<object>`` body param is sent as a JSON array of plain dicts."""
         captured: dict = {}
 
@@ -122,7 +122,7 @@ class TestBodySerialization:
         assert captured['body'] == {'line_items': [{'id': 1, 'name': 'rex'}]}
 
     async def test_object_body_omits_unset_optional_fields(self, mock_upstream):
-        """An optional nested field the caller omits stays absent rather than serialising as null."""
+        """An optional nested field the caller omits stays absent rather than serializing as null."""
         captured: dict = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

@@ -26,8 +26,8 @@ class Metric(abc.ABC):
         return f'{self.family}@{self.cutoff}'
 
     @abc.abstractmethod
-    def score(self, ranking: typing.Sequence[str], judgements: typing.Mapping[str, int]) -> float:
-        """Score ``ranking`` against ``judgements``, a grade per relevant operation name."""
+    def score(self, ranking: typing.Sequence[str], judgments: typing.Mapping[str, int]) -> float:
+        """Score ``ranking`` against ``judgments``, a grade per relevant operation name."""
 
 
 class NormalizedDiscountedCumulativeGain(Metric):
@@ -38,11 +38,11 @@ class NormalizedDiscountedCumulativeGain(Metric):
 
     family = 'ndcg'
 
-    def score(self, ranking: typing.Sequence[str], judgements: typing.Mapping[str, int]) -> float:
-        ideal = _discounted_cumulative_gain(sorted(judgements.values(), reverse=True)[: self.cutoff])
+    def score(self, ranking: typing.Sequence[str], judgments: typing.Mapping[str, int]) -> float:
+        ideal = _discounted_cumulative_gain(sorted(judgments.values(), reverse=True)[: self.cutoff])
         if ideal == 0:
             return 0.0
-        return _discounted_cumulative_gain([judgements.get(name, 0) for name in ranking[: self.cutoff]]) / ideal
+        return _discounted_cumulative_gain([judgments.get(name, 0) for name in ranking[: self.cutoff]]) / ideal
 
 
 class ReciprocalRank(Metric):
@@ -50,9 +50,9 @@ class ReciprocalRank(Metric):
 
     family = 'mrr'
 
-    def score(self, ranking: typing.Sequence[str], judgements: typing.Mapping[str, int]) -> float:
+    def score(self, ranking: typing.Sequence[str], judgments: typing.Mapping[str, int]) -> float:
         for rank, name in enumerate(ranking[: self.cutoff], start=1):
-            if judgements.get(name, 0) >= ANSWER_GRADE:
+            if judgments.get(name, 0) >= ANSWER_GRADE:
                 return 1 / rank
         return 0.0
 
@@ -62,16 +62,16 @@ class Recall(Metric):
 
     family = 'recall'
 
-    def score(self, ranking: typing.Sequence[str], judgements: typing.Mapping[str, int]) -> float:
-        answers = answers_in(judgements)
+    def score(self, ranking: typing.Sequence[str], judgments: typing.Mapping[str, int]) -> float:
+        answers = answers_in(judgments)
         if not answers:
             return 0.0
         return len(answers.intersection(ranking[: self.cutoff])) / len(answers)
 
 
-def answers_in(judgements: typing.Mapping[str, int]) -> set[str]:
+def answers_in(judgments: typing.Mapping[str, int]) -> set[str]:
     """The operations graded as the answer itself."""
-    return {name for name, grade in judgements.items() if grade >= ANSWER_GRADE}
+    return {name for name, grade in judgments.items() if grade >= ANSWER_GRADE}
 
 
 def _discounted_cumulative_gain(grades: typing.Iterable[int]) -> float:

@@ -30,7 +30,7 @@ _KEY_ID = 'fake-idp-key'
 
 
 class FakeIdentityProvider:
-    """An authorization server the gateway does not own, as an organisation's IdP would be.
+    """An authorization server the gateway does not own, as an organization's IdP would be.
 
     It mints MCP tokens to agents through ``client_credentials``, granting each agent at most ``grantable[agent]``,
     and exchanges them for upstream tokens through RFC 8693, granting at most ``upstream_grantable``.

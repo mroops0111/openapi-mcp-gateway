@@ -39,7 +39,7 @@ class TestServerConfig:
         assert server.mount_path == '/products'
 
     def test_mount_path_strips_slashes(self):
-        """Surrounding slashes on ``path_prefix`` are normalised away."""
+        """Surrounding slashes on ``path_prefix`` are normalized away."""
         server = ServerConfig(name='shop', spec='shop.json', path_prefix='/products/')
         assert server.mount_path == '/products'
 
@@ -114,7 +114,7 @@ class TestAuthConfig:
         assert auth.upstream.resolve_credentials() == {'api_key': None}
 
     def test_resolve_client_id(self, monkeypatch):
-        """OAuth ``client_id`` honours ``${VAR}`` substitution."""
+        """OAuth ``client_id`` honors ``${VAR}`` substitution."""
         monkeypatch.setenv('CID', 'client-123')
         auth = AuthConfig(upstream=UpstreamAuthConfig(type='oauth2', client_id='${CID}'))
         assert auth.upstream.resolve_client_id() == 'client-123'
@@ -131,7 +131,7 @@ class TestAuthConfig:
         assert auth.upstream.resolve_client_id() == 'direct-id'
 
     def test_resolve_client_secret(self, monkeypatch):
-        """OAuth ``client_secret`` honours ``${VAR}`` substitution."""
+        """OAuth ``client_secret`` honors ``${VAR}`` substitution."""
         monkeypatch.setenv('SEC', 'secret-456')
         auth = AuthConfig(upstream=UpstreamAuthConfig(type='oauth2', client_secret='${SEC}'))
         assert auth.upstream.resolve_client_secret() == 'secret-456'

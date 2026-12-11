@@ -112,7 +112,7 @@ class TestExternalIssuerTokenVerifier:
     async def test_non_jwt_returns_none(self, signing_key):
         """An opaque credential is not this verifier's to judge, so it reports no opinion.
 
-        Returning ``None`` rather than raising is what keeps "unrecognised" distinct from "rejected".
+        Returning ``None`` rather than raising is what keeps "unrecognized" distinct from "rejected".
         """
         verifier = _verifier(signing_key)
 

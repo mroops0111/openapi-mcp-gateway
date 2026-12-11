@@ -10,8 +10,6 @@ import urllib.parse
 
 import httpx
 
-from ._encoded_request_body import EncodedRequestBody
-
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +26,14 @@ _REDACTED_QUERY: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar
 # No cap on open connections, so concurrent calls never queue for one, as when each call opened its own.
 # Idle ones are kept for reuse up to httpx's default.
 _POOL_LIMITS = httpx.Limits(max_connections=None, max_keepalive_connections=20)
+
+
+@dataclasses.dataclass(frozen=True)
+class UpstreamRequestBody:
+    """A request body as the bytes sent upstream, and the ``Content-Type`` that names their media type."""
+
+    content: bytes
+    media_type: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -89,7 +95,7 @@ class UpstreamHttpClient:
         method: str,
         path: str,
         query_string: str = '',
-        body: EncodedRequestBody | None = None,
+        body: UpstreamRequestBody | None = None,
         headers: dict[str, str] | None = None,
         redacted_query: collections.abc.Collection[str] = (),
     ) -> dict[str, typing.Any] | UpstreamBinaryBody:

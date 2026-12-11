@@ -308,7 +308,7 @@ class TestMcpSettingsWithoutEffect:
             ),
         ],
     )
-    def test_scope_settings_the_token_issuer_cannot_honour_are_refused(self, auth, refusal):
+    def test_scope_settings_the_token_issuer_cannot_honor_are_refused(self, auth, refusal):
         """Where the gateway mints the tokens, a client must be granted the scopes, and only one party mints them.
 
         Under an external issuer, a client must be told which scopes to ask for first.

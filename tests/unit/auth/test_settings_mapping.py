@@ -84,7 +84,7 @@ class TestClientMetadataDirectory:
         with pytest.raises(ValueError, match=rf'auth\.mcp\.clients\.{re.escape(CLIENT_METADATA_URL)}\.{refusal}'):
             _build_metadata_directory({CLIENT_METADATA_URL: ClientConfig.model_validate(client)})
 
-    def test_a_metadata_document_key_is_recognised_whatever_the_case_of_its_scheme(self):
+    def test_a_metadata_document_key_is_recognized_whatever_the_case_of_its_scheme(self):
         """The directory reads the key as a document client either way, so its settings are checked the same."""
         client_id = CLIENT_METADATA_URL.replace('https://', 'HTTPS://')
         with pytest.raises(ValueError, match='client_secret cannot be set'):

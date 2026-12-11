@@ -79,7 +79,7 @@ class AnnotatorDependencies(typing.Generic[RequestT]):
 
 
 class AuthoredQuery(pydantic.BaseModel):
-    """One query the query author wrote, with the author's own judgements."""
+    """One query the query author wrote, with the author's own judgments."""
 
     model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
 
@@ -97,13 +97,13 @@ class IdentifiedQuery(pydantic.BaseModel):
 
 
 class JudgedQuery(IdentifiedQuery):
-    """A query's judgements by one annotator, by its id."""
+    """A query's judgments by one annotator, by its id."""
 
     relevant: dict[str, int]
 
 
 class UnjudgedQuery(IdentifiedQuery):
-    """A query as the independent assessor sees it, without the author's judgements."""
+    """A query as the independent assessor sees it, without the author's judgments."""
 
     text: str
 
@@ -113,7 +113,7 @@ class AssessedQuery(JudgedQuery):
 
 
 class DisputedQuery(IdentifiedQuery):
-    """A query whose two annotators share no answer, with both their judgements."""
+    """A query whose two annotators share no answer, with both their judgments."""
 
     text: str
     query_author: dict[str, int]
@@ -121,7 +121,7 @@ class DisputedQuery(IdentifiedQuery):
 
 
 class AdjudicatedQuery(JudgedQuery):
-    """The adjudicator's judgements for a disputed query, and why they fit it."""
+    """The adjudicator's judgments for a disputed query, and why they fit it."""
 
     note: str = pydantic.Field(min_length=1)
 
@@ -268,7 +268,7 @@ class FollowUpAnnotator(Annotator[IdentifiedRequestT, IdentifiedAnswerT]):
 
 
 class AuthoringAnnotator(Annotator[pydantic.BaseModel, AuthoredQuery]):
-    """Writes the queries of every style from the operation list alone, with its own judgements."""
+    """Writes the queries of every style from the operation list alone, with its own judgments."""
 
     role = 'query author'
     template = 'query_author.txt'
@@ -289,7 +289,7 @@ class AuthoringAnnotator(Annotator[pydantic.BaseModel, AuthoredQuery]):
         problems = [
             problem
             for position, query in enumerate(answer, start=1)
-            for problem in judgement_problems(f'Query {position}', query.relevant, dependencies.operations.names)
+            for problem in judgment_problems(f'Query {position}', query.relevant, dependencies.operations.names)
         ]
         missing_styles = [style for style in STYLES if not any(query.style == style for query in answer)]
         if missing_styles:
@@ -345,7 +345,7 @@ class RevisingAnnotator(FollowUpAnnotator[FlaggedQuery, RevisedQuery]):
     answer_type = RevisedQuery
 
     def follow_up_request(self, operations: SpecOperations, annotation: Annotation) -> FlaggedQuery | None:
-        answers = sorted(answers_in(annotation.judgements()))
+        answers = sorted(answers_in(annotation.judgments()))
         overlap = best_term_overlap(annotation.text, answers, operations.summaries)
         if not contradicts_style(annotation.style, overlap):
             return None
@@ -373,15 +373,15 @@ class RevisingAnnotator(FollowUpAnnotator[FlaggedQuery, RevisedQuery]):
 def judged_query_problems(
     dependencies: AnnotatorDependencies[IdentifiedRequestT], answer: typing.Sequence[JudgedQuery]
 ) -> list[str]:
-    """Why judgements by id cannot stand, from a request they skip or never asked to a judgement that fails."""
+    """Why judgments by id cannot stand, from a request they skip or never asked to a judgment that fails."""
     problems = id_problems(dependencies.requests, answer)
     for query in answer:
-        problems += judgement_problems(query.id, query.relevant, dependencies.operations.names)
+        problems += judgment_problems(query.id, query.relevant, dependencies.operations.names)
     return problems
 
 
-def judgement_problems(location: str, relevant: typing.Mapping[str, int], served: typing.AbstractSet[str]) -> list[str]:
-    """Why judgements cannot stand, naming an operation the spec does not serve, a wrong grade, or no answer."""
+def judgment_problems(location: str, relevant: typing.Mapping[str, int], served: typing.AbstractSet[str]) -> list[str]:
+    """Why judgments cannot stand, naming an operation the spec does not serve, a wrong grade, or no answer."""
     problems = []
     unknown = sorted(set(relevant) - served)
     if unknown:

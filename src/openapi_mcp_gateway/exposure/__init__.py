@@ -1,5 +1,4 @@
 from ._bm25 import BM25FIndex, tokenize
-from ._encoded_request_body import EncodedRequestBody
 from ._parameter_serialization import (
     SERIALIZERS_BY_STYLE,
     DeepObjectStyleSerializer,
@@ -31,7 +30,13 @@ from ._shared import (
     schema_to_python_type,
 )
 from ._upstream_call import UpstreamConnection, UpstreamOperationCall
-from ._upstream_http import UpstreamBinaryBody, UpstreamHttpClient, UpstreamSharedHttpClient, redact_query
+from ._upstream_http import (
+    UpstreamBinaryBody,
+    UpstreamHttpClient,
+    UpstreamRequestBody,
+    UpstreamSharedHttpClient,
+    redact_query,
+)
 from .meta_tool import DynamicOperationTarget, MetaToolGenerator
 from .resource import (
     ResourceGenerator,
@@ -55,7 +60,6 @@ __all__ = [
     'CallProgress',
     'DeepObjectStyleSerializer',
     'DynamicOperationTarget',
-    'EncodedRequestBody',
     'FormRequestBodyEncoder',
     'FormStyleSerializer',
     'JsonRequestBodyEncoder',
@@ -75,6 +79,7 @@ __all__ = [
     'UpstreamConnection',
     'UpstreamHttpClient',
     'UpstreamOperationCall',
+    'UpstreamRequestBody',
     'UpstreamSharedHttpClient',
     'build_embedder',
     'build_input_schema',

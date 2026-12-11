@@ -7,7 +7,7 @@ import typing
 import snowballstemmer
 
 
-# BM25 term-frequency saturation and document-length normalisation, at the values most implementations use.
+# BM25 term-frequency saturation and document-length normalization, at the values most implementations use.
 _BM25_K1 = 1.2
 _BM25_B = 0.75
 
@@ -27,7 +27,7 @@ class BM25FIndex:
     """Rank documents against a free-text query with BM25F.
 
     A document is a mapping of field name to text, keyed by document name.
-    Each field's term frequency is normalised by that field's own average length and scaled by its weight,
+    Each field's term frequency is normalized by that field's own average length and scaled by its weight,
     so a long description cannot outweigh a short name merely by being long.
     A field missing from ``field_weights`` or weighted 0 is not searched, and its words do not count toward rarity.
     Ties keep the order the documents were given in, so results are stable across calls.

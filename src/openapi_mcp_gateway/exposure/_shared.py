@@ -130,7 +130,7 @@ def schema_to_python_type(
     A ``type: object`` fragment with ``properties`` becomes a dynamic pydantic model,
     so its nested fields, their descriptions, and required-ness survive into the JSON Schema for the LLM.
     Without that step the object would collapse to ``dict[str, typing.Any]`` and the LLM would guess every field.
-    A fragment with neither a recognised ``type`` nor a union resolves to ``typing.Any``.
+    A fragment with neither a recognized ``type`` nor a union resolves to ``typing.Any``.
 
     ``name_hint`` becomes the generated model's class name, with a numeric suffix if another model has it,
     unless ``name_claimed`` says the caller already claimed it.

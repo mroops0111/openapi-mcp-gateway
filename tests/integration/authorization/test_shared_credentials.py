@@ -218,7 +218,7 @@ class TestBesideAFlow:
 
 
 class TestClientCredentialsFlowEndToEnd:
-    """End-to-end behaviour of the ``client_credentials`` OAuth flow."""
+    """End-to-end behavior of the ``client_credentials`` OAuth flow."""
 
     @pytest.fixture
     def cc_gateway(self, client_credentials_spec_path):

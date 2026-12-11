@@ -27,7 +27,7 @@ def _reset_loggers():
 
 
 class TestSetup:
-    """Behaviour of ``logger.setup`` (level, idempotency, file output, third-party fixup)."""
+    """Behavior of ``logger.setup`` (level, idempotency, file output, third-party fixup)."""
 
     def test_default(self):
         """``setup()`` configures root at INFO with a single stream handler."""
@@ -66,7 +66,7 @@ class TestSetup:
 
 
 class TestTextFormatter:
-    """Human-readable formatter, covering timestamp, level/logger colouring, and mutation safety."""
+    """Human-readable formatter, covering timestamp, level/logger coloring, and mutation safety."""
 
     def _record(self) -> logging.LogRecord:
         """Build a minimal ``WARNING`` record for formatter tests."""
@@ -87,7 +87,7 @@ class TestTextFormatter:
         assert '[WARNING]' in out
 
     def test_colored_wraps_levelname_and_logger(self):
-        """Colouring wraps levelname/logger name and reverts the record afterwards."""
+        """Coloring wraps levelname/logger name and reverts the record afterwards."""
         record = self._record()
         out = TextFormatter(use_color=True).format(record)
         assert '\033[33m' in out  # yellow level

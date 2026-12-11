@@ -62,7 +62,7 @@ class AnnotationPipeline:
         self._root = root
         self._author = AuthoringAnnotator(author_model, prompts_directory)
         self._assessor = IndependentAssessingAnnotator(assessor_model, prompts_directory)
-        # In the order they run, since the reviser reads the judgements the adjudicator settles.
+        # In the order they run, since the reviser reads the judgments the adjudicator settles.
         self._follow_up_annotators: list[FollowUpAnnotator[typing.Any, typing.Any]] = [
             AdjudicatingAnnotator(adjudicator_model, prompts_directory),
             RevisingAnnotator(author_model, prompts_directory),
@@ -109,7 +109,7 @@ class AnnotationPipeline:
     async def _annotate_queries(
         self, operations: SpecOperations, work_directory: pathlib.Path
     ) -> tuple[list[Annotation], list[AnnotatorRun]]:
-        """The author's queries with both annotators' judgements, and the two runs that made them."""
+        """The author's queries with both annotators' judgments, and the two runs that made them."""
         authored, author_run = await self._author.annotate(operations, (), work_directory)
         query_ids = [_query_id(operations.spec, number) for number in range(1, len(authored) + 1)]
         unjudged = [

@@ -276,7 +276,7 @@ def _arguments_by_spec_name(
 
 
 def _to_jsonable(value: typing.Any) -> typing.Any:
-    """Recursively convert pydantic models into plain JSON-serialisable structures.
+    """Recursively convert pydantic models into plain JSON-serializable structures.
 
     ``schema_to_python_type`` turns an object-shaped parameter into a dynamic pydantic model,
     so the value reaching here may be a model, a list of models, or a dict whose values are models.

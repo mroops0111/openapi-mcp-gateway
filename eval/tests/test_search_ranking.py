@@ -84,7 +84,7 @@ class _FixedRanking:
 
 
 class TestMetrics:
-    """Ranking metrics over graded judgements."""
+    """Ranking metrics over graded judgments."""
 
     def test_names_carry_the_cutoff(self):
         names = [NormalizedDiscountedCumulativeGain(10).name, Recall(20).name, ReciprocalRank(10).name]
@@ -103,10 +103,10 @@ class TestMetrics:
 
     def test_mrr_and_recall_count_only_the_answer(self):
         """A lesser operation ranked first is not a hit, the answer behind it is."""
-        ranking, judgements = ['lesser', 'answer'], {'lesser': 1, 'answer': 2}
-        assert ReciprocalRank(10).score(ranking, judgements) == 0.5
-        assert Recall(1).score(ranking, judgements) == 0.0
-        assert Recall(2).score(ranking, judgements) == 1.0
+        ranking, judgments = ['lesser', 'answer'], {'lesser': 1, 'answer': 2}
+        assert ReciprocalRank(10).score(ranking, judgments) == 0.5
+        assert Recall(1).score(ranking, judgments) == 0.0
+        assert Recall(2).score(ranking, judgments) == 1.0
 
     def test_recall_is_the_share_of_answers_found(self):
         assert Recall(20).score(['a', 'x'], {'a': 2, 'b': 2}) == 0.5
@@ -173,20 +173,20 @@ class TestSpecPins:
 
 
 class TestAnnotations:
-    """Merging two annotators into judgements."""
+    """Merging two annotators into judgments."""
 
     def test_an_answer_needs_both_annotators(self):
         """Grade 2 only where both say 2, and anything either judges relevant is at least 1."""
         annotation = _annotation('q1', {'a': 2, 'b': 2, 'c': 1}, {'a': 2, 'b': 1, 'd': 1})
-        assert annotation.judgements() == {'a': 2, 'b': 1, 'c': 1, 'd': 1}
+        assert annotation.judgments() == {'a': 2, 'b': 1, 'c': 1, 'd': 1}
 
     def test_an_adjudication_replaces_both_annotators(self):
         annotation = _annotation('q1', {'a': 2}, {'b': 2}, adjudication={'relevant': {'a': 2, 'b': 2}, 'note': ''})
-        assert annotation.judgements() == {'a': 2, 'b': 2}
+        assert annotation.judgments() == {'a': 2, 'b': 2}
 
     def test_a_query_without_a_shared_answer_needs_an_adjudication(self):
         with pytest.raises(dataset.DatasetError, match='adjudication'):
-            _annotation('q1', {'a': 2}, {'b': 2}).judgements()
+            _annotation('q1', {'a': 2}, {'b': 2}).judgments()
 
     def test_kappa(self):
         assert merge.cohens_kappa([(2, 2), (1, 1), (0, 0)]) == 1.0
@@ -212,7 +212,7 @@ class TestAnnotations:
         ]
         path.write_text(''.join(annotation.model_dump_json(exclude_none=True) + '\n' for annotation in annotated))
         spec_dataset, agreement = merge.build_spec_dataset(tmp_path, 'products')
-        assert spec_dataset.judgements['dev'] == {'q1': {'a': 2}, 'q2': {'b': 2}}
+        assert spec_dataset.judgments['dev'] == {'q1': {'a': 2}, 'q2': {'b': 2}}
         assert (agreement.query_count, agreement.shared_answer_count, agreement.adjudicated_count) == (2, 1, 1)
 
 
@@ -221,7 +221,7 @@ class TestDataset:
 
     def test_round_trip(self, tmp_path):
         benchmark = dataset.load(_shop_benchmark(tmp_path))
-        assert set(benchmark.specs['products'].judgements['test']) == {'p2', 'p3'}
+        assert set(benchmark.specs['products'].judgments['test']) == {'p2', 'p3'}
         assert benchmark.specs['products'].queries['p1'].style == 'literal'
         assert isinstance(benchmark.manifest.variants['default'], GatewayVariant)
 
@@ -389,7 +389,7 @@ class TestCli:
         assert 'queries.jsonl:4' in result.output
 
     def test_check_refuses_a_paraphrase_that_repeats_its_answer(self, tmp_path):
-        """A mislabelled query fails the check before any ranking runs."""
+        """A mislabeled query fails the check before any ranking runs."""
         benchmark_directory = _shop_benchmark(tmp_path)
         queries = dataset.spec_directory(benchmark_directory, 'products') / 'queries.jsonl'
         queries.write_text(queries.read_text().replace('"literal"}}\n{"_id": "p2"', '"paraphrase"}}\n{"_id": "p2"'))
@@ -591,7 +591,7 @@ def _shop_benchmark(root: pathlib.Path) -> pathlib.Path:
             'p2': dataset.Query(id='p2', text='create a product', style='literal'),
             'p3': dataset.Query(id='p3', text='we stopped selling this item', style='indirect'),
         },
-        judgements={
+        judgments={
             'dev': {'p1': {'list_products': 2}},
             'test': {'p2': {'create_product': 2, 'create_product_with_owner': 1}, 'p3': {'delete_product': 2}},
         },

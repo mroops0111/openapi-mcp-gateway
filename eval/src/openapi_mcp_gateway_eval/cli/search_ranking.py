@@ -76,7 +76,7 @@ def search_ranking_generate_annotations(
     adjudicator_model: str,
     spec_names: tuple[str, ...],
 ) -> None:
-    """Make each spec's queries and judgements anew with models, then write the new gate scores.
+    """Make each spec's queries and judgments anew with models, then write the new gate scores.
 
     The query author writes the queries, the independent assessor judges them without the author's answers,
     the adjudicator settles the queries the two share no answer for,

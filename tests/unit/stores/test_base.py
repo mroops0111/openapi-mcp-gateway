@@ -52,7 +52,7 @@ class TestStoreBasicCRUD:
         assert await store.get('ns2', 'key') == 'b'
 
     async def test_complex_data(self, store):
-        """Nested dict/list structures round-trip through serialisation."""
+        """Nested dict/list structures round-trip through serialization."""
         data = {'token': 'abc', 'scopes': ['read', 'write'], 'nested': {'x': 1}}
         await store.set('ns', 'key', data)
         result = await store.get('ns', 'key')

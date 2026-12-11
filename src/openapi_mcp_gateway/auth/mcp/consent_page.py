@@ -20,9 +20,9 @@ PAGE_HEADERS = {
     'Referrer-Policy': 'no-referrer',
 }
 
-# The styles of every gateway page, in the colours of the project's logo, following the system's light or dark mode.
+# The styles of every gateway page, in the colors of the project's logo, following the system's light or dark mode.
 # They are inline so the content security policy can refuse everything else.
-# The light action colour is a shade darker than the logo's, so white text on it keeps a 4.5:1 contrast.
+# The light action color is a shade darker than the logo's, so white text on it keeps a 4.5:1 contrast.
 _STYLES = """
 :root { color-scheme: light dark; --background: #f6f2ea; --card: #ffffff; --line: #e5ddd0; --chip: #ece5d9;
   --ink: #1d1c1a; --muted: #6f6a62; --teal: #0c8599; --action: #0b7285; --on-action: #ffffff; }

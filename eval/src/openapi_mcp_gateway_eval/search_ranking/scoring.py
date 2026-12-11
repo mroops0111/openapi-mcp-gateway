@@ -12,6 +12,6 @@ METRIC_NAMES = tuple(metric.name for metric in METRICS)
 RANKING_DEPTH = max(metric.cutoff for metric in METRICS)
 
 
-def score_all(ranking: typing.Sequence[str], judgements: typing.Mapping[str, int]) -> dict[str, float]:
+def score_all(ranking: typing.Sequence[str], judgments: typing.Mapping[str, int]) -> dict[str, float]:
     """Score ``ranking`` on every metric in ``METRICS``, keyed by metric name."""
-    return {metric.name: metric.score(ranking, judgements) for metric in METRICS}
+    return {metric.name: metric.score(ranking, judgments) for metric in METRICS}

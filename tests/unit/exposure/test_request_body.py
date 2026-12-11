@@ -7,13 +7,13 @@ from openapi_mcp_gateway.exposure import (
     REQUEST_BODY_ENCODERS,
     REQUEST_BODY_LAYOUTS,
     SERIALIZERS_BY_STYLE,
-    EncodedRequestBody,
     FormRequestBodyEncoder,
     JsonRequestBodyEncoder,
     PerPropertyRequestBodyLayout,
     RequestBodyError,
     RequestBodyPlan,
     SingleParameterRequestBodyLayout,
+    UpstreamRequestBody,
 )
 from openapi_mcp_gateway.openapi import _REQUEST_BODY_MEDIA_FAMILIES, OperationInfo, ParameterInfo, RequestBodyInfo
 
@@ -122,7 +122,7 @@ class TestRequestBodyPlan:
 
     def test_an_operation_without_a_body_sends_a_json_object_of_expression_keys(self):
         plan = RequestBodyPlan.for_operation(OperationInfo(operation_id='x', method='post', path='/x'))
-        assert plan.encode({'a': 1}) == EncodedRequestBody(b'{"a":1}', 'application/json')
+        assert plan.encode({'a': 1}) == UpstreamRequestBody(b'{"a":1}', 'application/json')
         assert plan.encode({}) is None
 
     def test_a_single_parameter_body_sends_its_parameter_alone(self):
@@ -136,7 +136,7 @@ class TestRequestBodyPlan:
             ),
         )
         plan = RequestBodyPlan.for_operation(operation)
-        assert plan.encode({'body': []}) == EncodedRequestBody(b'[]', 'application/json-patch+json')
+        assert plan.encode({'body': []}) == UpstreamRequestBody(b'[]', 'application/json-patch+json')
 
     def test_a_form_body_reads_its_fields_styles(self):
         operation = OperationInfo(
@@ -149,7 +149,7 @@ class TestRequestBodyPlan:
             ),
         )
         body = RequestBodyPlan.for_operation(operation).encode({'metadata': {'k': 'v'}})
-        assert body == EncodedRequestBody(b'metadata%5Bk%5D=v', 'application/x-www-form-urlencoded')
+        assert body == UpstreamRequestBody(b'metadata%5Bk%5D=v', 'application/x-www-form-urlencoded')
 
     def test_every_family_the_parser_chooses_has_an_encoder(self):
         """A media type added to the parser without its encoder would fail every call, so it fails here first."""

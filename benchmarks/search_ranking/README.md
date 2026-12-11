@@ -45,16 +45,16 @@ prompts/                                  each annotation role's instructions
 specs/<spec>/annotations.jsonl            each request's two annotations and any adjudication
 specs/<spec>/annotations.provenance.json  the annotators' runs, when models wrote them
 specs/<spec>/queries.jsonl                the requests, in BEIR's format
-specs/<spec>/qrels/{dev,test}.tsv         the graded judgements, in BEIR's format
+specs/<spec>/qrels/{dev,test}.tsv         the graded judgments, in BEIR's format
 ```
 
 ## Specs
 
 Each spec is pinned to a commit of its publisher's repository in [`benchmark.yaml`](benchmark.yaml) and checked by SHA-256. The documents are the operations as `search_operations` serves them under a plain dynamic config, named as the model sees them. Discord's spec has no summaries or descriptions, so its operations are searchable only by name and path, as in many real specs.
 
-## Judgements
+## Judgments
 
-Two annotators judged every request independently, and `annotations.jsonl` keeps both judgements and any adjudication.
+Two annotators judged every request independently, and `annotations.jsonl` keeps both judgments and any adjudication.
 
 - **Grades**: `2` for the operation that does what was asked, `1` for one that would also get there, such as a list where a get fits better. Anything unjudged is `0`.
 - **Merging**: an operation is graded `2` only when both annotators gave it `2`, and `1` when either judged it relevant.
@@ -71,11 +71,11 @@ Kappa is computed over every operation either annotator judged, so it runs lower
 
 ## Data Provenance
 
-Two Claude agents configured as `claude-opus-5-5` wrote the requests and judgements. One wrote each request with its judgement, and the other judged it from its text alone. Each saw the operation list, never the ranker.
+Two Claude agents configured as `claude-opus-5-5` wrote the requests and judgments. One wrote each request with its judgment, and the other judged it from its text alone. Each saw the operation list, never the ranker.
 
 `search-ranking generate-annotations` makes the data anew with models through Pydantic AI, in four roles, each from its template in [`prompts/`](prompts/).
 
-1. **Query Author**: writes the requests with its own judgements.
+1. **Query Author**: writes the requests with its own judgments.
 2. **Independent Assessor**: judges each request from its id and text alone.
 3. **Adjudicator**: settles each request the two share no answer for, and notes why.
 4. **Reviser**: rewords a paraphrase or indirect request that repeats more than half of its answer's terms.
@@ -109,4 +109,4 @@ These limits apply before you cite a number.
 
 ## Versioning
 
-`version` in `benchmark.yaml` names the data. A change to a spec pin, a request, a judgement, a prompt or the split seed makes a new version, and updates `gate_scores.json` with it. Scores are cited with their version, and a version is reproduced from the commit that holds it.
+`version` in `benchmark.yaml` names the data. A change to a spec pin, a request, a judgment, a prompt or the split seed makes a new version, and updates `gate_scores.json` with it. Scores are cited with their version, and a version is reproduced from the commit that holds it.

@@ -54,7 +54,7 @@ def corpus_server(manifest: Manifest, root: pathlib.Path, spec: str) -> ServerCo
 async def load_corpus(benchmark: Benchmark, spec: str) -> SpecCorpus:
     """List ``spec``'s operations, checking every judged one is among them.
 
-    A judgement no variant could retrieve would quietly lower every score, so it is refused instead.
+    A judgment no variant could retrieve would quietly lower every score, so it is refused instead.
     """
     server = corpus_server(benchmark.manifest, benchmark.root, spec)
     operations = await served_operations(server)
@@ -85,5 +85,5 @@ def _query_result(spec: str, judged_query: JudgedQuery, ranking: list[str]) -> Q
         query_id=judged_query.query.id,
         style=judged_query.query.style,
         ranking=ranking,
-        scores=score_all(ranking, judged_query.judgements),
+        scores=score_all(ranking, judged_query.judgments),
     )

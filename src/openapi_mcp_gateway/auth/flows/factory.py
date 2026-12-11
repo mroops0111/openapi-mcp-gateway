@@ -68,7 +68,7 @@ def select_oauth_flow(context: AuthTypeContext) -> OAuthFlowSelection:
 def resolve_upstream_oauth_flow(entry: ServerConfig, spec: OpenAPISpec) -> UpstreamOAuthFlow:
     """Pick the effective OAuth flow for ``entry`` from the spec and config.
 
-    Honours ``auth.upstream.flow`` as an explicit override.
+    Honors ``auth.upstream.flow`` as an explicit override.
     Otherwise it takes the declared flow that comes first in ``OAUTH_FLOW_HANDLERS``,
     and when the spec declares none, the first flow there whose handler ``synthesises_from`` the config.
     """

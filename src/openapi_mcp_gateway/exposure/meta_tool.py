@@ -47,7 +47,7 @@ DEFAULT_FIELD_WEIGHTS = {
     'parameters': 0.0,
 }
 
-# How strongly reciprocal rank fusion favours the top of each query's ranking, at the value most fusions use.
+# How strongly reciprocal rank fusion favors the top of each query's ranking, at the value most fusions use.
 _FUSION_RANK_OFFSET = 60
 
 # How many operations one search page carries.

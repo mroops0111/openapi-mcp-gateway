@@ -133,7 +133,7 @@ class TestRejectedTokenResponse:
         assert 'invalid_token' in response.headers.get('WWW-Authenticate', '')
 
     def test_a_credential_that_is_not_a_jwt_is_also_a_challenge(self, delegating_app):
-        """An opaque credential is unrecognised rather than invalid, and still must not 500."""
+        """An opaque credential is unrecognized rather than invalid, and still must not 500."""
         response = self._post(delegating_app, 'an-opaque-session-token')
 
         assert response.status_code == 401

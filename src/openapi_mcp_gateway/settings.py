@@ -96,14 +96,14 @@ class UpstreamAuthConfig(pydantic.BaseModel):
 
     # The upstream authorization server's issuer identifier, exactly as its metadata publishes it.
     # It is what an RFC 9207 ``iss`` on the authorization response must equal.
-    # Unset, a present ``iss`` cannot be checked, so the mix-up defence is off.
+    # Unset, a present ``iss`` cannot be checked, so the mix-up defense is off.
     issuer: str | None = None
 
     # Names the API the token is for, when that API and its authorization server are different parties.
     # Without it the authorization server mints for its own default audience, which the API refuses.
     # Servers disagree on the spelling, so both are offered and only what is set is sent.
     # ``resource`` is the RFC 8707 parameter, ``audience`` is the spelling Auth0 uses.
-    # A server that does not recognise one ignores it silently rather than refusing,
+    # A server that does not recognize one ignores it silently rather than refusing,
     # so setting both is the portable choice.
     resource: str | None = None
     audience: str | None = None
@@ -701,7 +701,7 @@ def yaml_layer(path: str | pathlib.Path) -> dict[str, typing.Any]:
     """Read a YAML config file into a partial-settings dict.
 
     Empty files yield an empty layer (no contributions).
-    Missing files raise ``FileNotFoundError`` to match historical behaviour.
+    Missing files raise ``FileNotFoundError`` to match historical behavior.
     """
     resolved = pathlib.Path(path).expanduser().resolve()
     if not resolved.exists():

@@ -6,7 +6,6 @@ import urllib.parse
 from mcp.types import CallToolResult
 
 from ..openapi import BODY_METHODS, OperationInfo
-from ._encoded_request_body import EncodedRequestBody
 from ._parameter_serialization import (
     SERIALIZERS_BY_STYLE,
     UNDECLARED_STYLE_SERIALIZER,
@@ -23,6 +22,7 @@ from ._tool_result import (
     build_query_override_error_result,
     build_request_body_error_result,
 )
+from ._upstream_http import UpstreamRequestBody
 
 
 # A placeholder of a path template, holding the parameter name between its braces.
@@ -60,7 +60,7 @@ class UpstreamRequest:
     query_string: str
     headers: dict[str, str]
     # The body in the media type the spec declares, or ``None`` when the request sends none.
-    body: EncodedRequestBody | None = None
+    body: UpstreamRequestBody | None = None
 
 
 class UpstreamRequestBuilder:

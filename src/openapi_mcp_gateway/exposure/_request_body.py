@@ -5,7 +5,6 @@ import json
 import typing
 
 from ..openapi import OperationInfo, ParameterInfo, RequestBodyInfo
-from ._encoded_request_body import EncodedRequestBody
 from ._parameter_serialization import (
     SERIALIZERS_BY_STYLE,
     UNDECLARED_STYLE_SERIALIZER,
@@ -14,6 +13,7 @@ from ._parameter_serialization import (
     spread_pairs,
 )
 from ._shared import sanitize_name
+from ._upstream_http import UpstreamRequestBody
 
 
 # The body a ``request`` expression's leftover keys fill on an operation that declares none the gateway can send,
@@ -38,19 +38,19 @@ class RequestBodyEncoder(abc.ABC):
         self._fields = fields
 
     @abc.abstractmethod
-    def encode(self, value: typing.Any) -> EncodedRequestBody:
+    def encode(self, value: typing.Any) -> UpstreamRequestBody:
         """Return ``value`` as the body, or raise ``RequestBodyError`` when the media type cannot carry it."""
 
 
 class JsonRequestBodyEncoder(RequestBodyEncoder):
     """JSON, for ``application/json`` and every ``+json`` type, encoded byte for byte as httpx encodes ``json=``."""
 
-    def encode(self, value: typing.Any) -> EncodedRequestBody:
+    def encode(self, value: typing.Any) -> UpstreamRequestBody:
         try:
             text = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
         except ValueError as error:
             raise RequestBodyError(f'The body cannot be sent as JSON: {error}') from error
-        return EncodedRequestBody(text.encode('utf-8'), self._media_type)
+        return UpstreamRequestBody(text.encode('utf-8'), self._media_type)
 
 
 class FormRequestBodyEncoder(RequestBodyEncoder):
@@ -64,7 +64,7 @@ class FormRequestBodyEncoder(RequestBodyEncoder):
     so one that names another field is refused rather than allowed to override it.
     """
 
-    def encode(self, value: typing.Any) -> EncodedRequestBody:
+    def encode(self, value: typing.Any) -> UpstreamRequestBody:
         if not isinstance(value, dict):
             raise RequestBodyError(f'A {self._media_type} body is an object of fields, not {type(value).__name__}.')
         fields = {name: item for name, item in value.items() if item is not None}
@@ -74,7 +74,7 @@ class FormRequestBodyEncoder(RequestBodyEncoder):
                 'These object properties are sent as form fields of their own, '
                 f'and would override the fields they name: {", ".join(spread.overriding_properties)}'
             )
-        return EncodedRequestBody(join_pairs(spread.pairs).encode('ascii'), self._media_type)
+        return UpstreamRequestBody(join_pairs(spread.pairs).encode('ascii'), self._media_type)
 
     def _pairs(self, name: str, value: typing.Any) -> list[EncodedPair]:
         field = self._fields.get(name)
@@ -182,7 +182,7 @@ class RequestBodyPlan:
         layout = REQUEST_BODY_LAYOUTS[request_body.layout].for_request_body(request_body)
         return cls(layout, REQUEST_BODY_ENCODERS[request_body.encoding](request_body.media_type, fields))
 
-    def encode(self, body_arguments: dict[str, typing.Any]) -> EncodedRequestBody | None:
+    def encode(self, body_arguments: dict[str, typing.Any]) -> UpstreamRequestBody | None:
         """The body to send from the ``body`` arguments, or ``None`` when there is none.
 
         Raise ``RequestBodyError`` when the arguments cannot form a body its media type carries.

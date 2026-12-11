@@ -5,7 +5,7 @@ import typing
 class TokenStore(abc.ABC):
     """Namespaced key-value persistence with TTL and directional namespace mappings.
 
-    Used to correlate MCP OAuth artefacts with upstream API credentials.
+    Used to correlate MCP OAuth artifacts with upstream API credentials.
     The gateway keeps its records in these namespaces:
 
     - **MCP Side**: ``mcp_client``, ``mcp_access_token``, ``mcp_refresh_token``, ``mcp_auth_request``,
@@ -23,7 +23,7 @@ class TokenStore(abc.ABC):
 
     @abc.abstractmethod
     async def set(self, namespace: str, key: str, data: typing.Any, ttl: int | None = None) -> None:
-        """Store JSON-serialisable ``data`` under ``(namespace, key)`` with optional TTL in seconds."""
+        """Store JSON-serializable ``data`` under ``(namespace, key)`` with optional TTL in seconds."""
 
     @abc.abstractmethod
     async def delete(self, namespace: str, key: str) -> None:

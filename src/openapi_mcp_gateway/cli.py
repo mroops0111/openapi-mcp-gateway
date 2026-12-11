@@ -13,7 +13,7 @@ from .settings import AuthConfig, GatewayConfig, build_gateway_config, single_sp
 
 logger = logging.getLogger(__name__)
 
-# How much of a server's instructions the dry-run table shows, enough to recognise them without wrapping the line.
+# How much of a server's instructions the dry-run table shows, enough to recognize them without wrapping the line.
 _INSTRUCTIONS_PREVIEW_LENGTH = 60
 
 # The entry point group through which an installed package adds a subcommand, as openapi-mcp-gateway-eval adds eval.
@@ -494,7 +494,7 @@ def _cli_layer(
 
 
 def _dry_run_kv(label: str, value: str) -> None:
-    """Print one aligned, dim-labelled key/value line in the dry-run summary."""
+    """Print one aligned, dim-labeled key/value line in the dry-run summary."""
     click.echo(f'    {click.style(f"{label:<13}", dim=True)}  {value}')
 
 
