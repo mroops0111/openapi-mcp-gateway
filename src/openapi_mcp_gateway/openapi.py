@@ -53,7 +53,7 @@ _MEDIA_WALK_KEYWORDS = frozenset({'properties', 'items', *_COMPOSITION_KEYWORDS}
 _DEFAULT_STYLES = {'path': 'simple', 'query': 'form', 'header': 'simple', 'cookie': 'form', 'body': 'form'}
 
 # The styles the gateway can send a parameter in, by location, which leaves out cookie parameters.
-# A new query style is a new entry here and a new ``QuerySerializer`` in ``exposure/_parameter_serialization.py``.
+# A new query style is a new entry here and a new ``StyleSerializer`` in ``exposure/_parameter_serialization.py``.
 _SENDABLE_STYLES = {
     'path': frozenset({'simple'}),
     'query': frozenset({'form', 'deepObject'}),
@@ -68,9 +68,9 @@ _Item = typing.TypeVar('_Item')
 _YAML_LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
 
 
-# The names a whole body's one parameter may take, the first no other parameter of its operation has.
-_WHOLE_BODY_PARAMETER_NAMES = ('body', 'request_body')
-# The characters a parameter name loses on its way to a Python identifier, as ``exposure`` sanitises it.
+# The names a single-parameter body's parameter may take, the first no other parameter of its operation has.
+_REQUEST_BODY_PARAMETER_NAMES = ('body', 'request_body')
+# The characters a parameter name loses on its way to a Python identifier, as ``exposure`` sanitizes it.
 _INVALID_IDENTIFIER_CHARS = re.compile(r'[^A-Za-z0-9_]')
 
 
@@ -117,10 +117,10 @@ class ParameterInfo(pydantic.BaseModel):
 class RequestBodyInfo(pydantic.BaseModel):
     """The request body an operation sends, in the one media type the gateway chose among those its spec declares.
 
-    ``encoding`` names how the body's value becomes bytes, the key of its ``BodyEncoder``.
+    ``encoding`` names how the body's value becomes bytes, the key of its ``RequestBodyEncoder``.
     ``layout`` says how the tool's parameters carry the value.
-    Under ``properties`` each property of an object body is a ``body`` parameter of its own,
-    and under ``whole`` the one ``body`` parameter named ``parameter`` holds the whole value,
+    Under ``per_property`` each property of an object body is a ``body`` parameter of its own,
+    and under ``single_parameter`` the one ``body`` parameter named ``parameter`` holds the value,
     for a body with no properties to split, such as an array.
     """
 
@@ -128,7 +128,7 @@ class RequestBodyInfo(pydantic.BaseModel):
 
     media_type: str
     encoding: str
-    layout: typing.Literal['properties', 'whole']
+    layout: typing.Literal['per_property', 'single_parameter']
     required: bool = False
     parameter: str | None = None
 
@@ -941,10 +941,10 @@ def _is_object_schema(schema: dict[str, typing.Any]) -> bool:
 
 
 @dataclasses.dataclass(frozen=True)
-class _BodyMediaFamily:
-    """Request body media types the gateway can send, which one ``BodyEncoder`` turns into bytes.
+class _RequestBodyMediaFamily:
+    """Request body media types the gateway can send, which one ``RequestBodyEncoder`` turns into bytes.
 
-    ``carries_whole`` tells whether a value of a schema can be sent as the whole body,
+    ``carries_single_parameter`` tells whether a value of a schema can be sent as the body in one parameter,
     for a body with no properties to split into parameters.
     ``field_styles`` are the ``style`` values the media type's ``encoding`` may give a property (OpenAPI 3.1.1 §4.8.15),
     and is empty where ``encoding`` does not apply.
@@ -952,7 +952,7 @@ class _BodyMediaFamily:
 
     encoding: str
     matches: typing.Callable[[str], bool]
-    carries_whole: typing.Callable[[dict[str, typing.Any]], bool]
+    carries_single_parameter: typing.Callable[[dict[str, typing.Any]], bool]
     field_styles: frozenset[str] = frozenset()
 
 
@@ -960,11 +960,11 @@ class _BodyMediaFamily:
 # JSON comes first, since it keeps the types and nesting a form flattens to text,
 # and so an operation that also declares a form body keeps the JSON one it always sent.
 # The generic ``application/json`` comes before a ``+json`` type, whose meaning is narrower, such as a JSON Patch.
-# A new media type is a family here and a ``BodyEncoder`` of its ``encoding`` in ``exposure/_request_body.py``.
-_BODY_MEDIA_FAMILIES = (
-    _BodyMediaFamily('json', lambda media_type: media_type == 'application/json', lambda schema: True),
-    _BodyMediaFamily('json', lambda media_type: media_type.endswith('+json'), lambda schema: True),
-    _BodyMediaFamily(
+# A new media type is a family here and a ``RequestBodyEncoder`` of its ``encoding`` in ``exposure/_request_body.py``.
+_REQUEST_BODY_MEDIA_FAMILIES = (
+    _RequestBodyMediaFamily('json', lambda media_type: media_type == 'application/json', lambda schema: True),
+    _RequestBodyMediaFamily('json', lambda media_type: media_type.endswith('+json'), lambda schema: True),
+    _RequestBodyMediaFamily(
         'form',
         lambda media_type: media_type == 'application/x-www-form-urlencoded',
         _is_object_schema,
@@ -988,10 +988,10 @@ class _ParsedRequestBody:
     unsendable_fields: list[tuple[str, str]] = dataclasses.field(default_factory=list)
 
 
-def _body_media_rank(media_type: str) -> int | None:
-    """The index of the first family in ``_BODY_MEDIA_FAMILIES`` that sends ``media_type``, or ``None``."""
+def _request_body_media_rank(media_type: str) -> int | None:
+    """The index of the first family in ``_REQUEST_BODY_MEDIA_FAMILIES`` that sends ``media_type``, or ``None``."""
     normalized = media_type.partition(';')[0].strip().lower()
-    return next((rank for rank, family in enumerate(_BODY_MEDIA_FAMILIES) if family.matches(normalized)), None)
+    return next((rank for rank, family in enumerate(_REQUEST_BODY_MEDIA_FAMILIES) if family.matches(normalized)), None)
 
 
 def _parse_request_body(
@@ -1002,13 +1002,14 @@ def _parse_request_body(
 ) -> _ParsedRequestBody:
     """Choose the media type a request body is sent in, and the parameters that carry it.
 
-    The declared media types are tried by their family's place in ``_BODY_MEDIA_FAMILIES``,
+    The declared media types are tried by their family's place in ``_REQUEST_BODY_MEDIA_FAMILIES``,
     and in the spec's order within one family.
     Within a family, a body whose properties can each become a parameter wins,
-    so shaping and policy reach each field, and otherwise one that can go whole as a single parameter.
-    A body with properties is never sent whole, so one ruled out by a property it cannot send gives way to the next.
+    so shaping and policy reach each field, and otherwise one that a single parameter can hold.
+    A body with properties is never held by a single parameter,
+    so one ruled out by a property it cannot send gives way to the next.
     ``other_parameters`` are the operation's path, query and header parameters,
-    whose names the whole body's parameter must not take.
+    whose names the single parameter must not take.
     """
     required = bool(request_body.get('required', False))
     content = request_body.get('content', {})
@@ -1017,34 +1018,36 @@ def _parse_request_body(
     candidates = sorted(
         (rank, index, media_type, media)
         for index, (media_type, media) in enumerate(content.items())
-        if isinstance(media, dict) and (rank := _body_media_rank(media_type)) is not None
+        if isinstance(media, dict) and (rank := _request_body_media_rank(media_type)) is not None
     )
     # The first media type ruled out by a property it cannot send, which names the reason when no other is sendable.
     unsendable: _ParsedRequestBody | None = None
     for rank, group in itertools.groupby(candidates, key=lambda candidate: candidate[0]):
-        family = _BODY_MEDIA_FAMILIES[rank]
+        family = _REQUEST_BODY_MEDIA_FAMILIES[rank]
         # The body may be split into one parameter per property, so its own root reference is resolved in place.
         schemas = [
             (media_type, media, expand_inline(raw, media.get('schema', {}), defs)) for _, _, media_type, media in group
         ]
         for media_type, media, schema in schemas:
             if _declares_object_properties(schema):
-                parsed = _properties_body(family, media_type, media, schema, defs, required)
+                parsed = _per_property_request_body(family, media_type, media, schema, defs, required)
                 if parsed.info is not None:
                     return parsed
                 # A required property it cannot send rules this media type out, and the next one is tried.
                 unsendable = unsendable or parsed
         for media_type, _, schema in schemas:
-            if family.carries_whole(schema) and not _declares_object_properties(schema):
-                return _whole_body(family, media_type, schema, request_body, defs, required, other_parameters)
+            if family.carries_single_parameter(schema) and not _declares_object_properties(schema):
+                return _single_parameter_request_body(
+                    family, media_type, schema, request_body, defs, required, other_parameters
+                )
     if unsendable is not None:
         return unsendable
     declared = ', '.join(content) or 'no media type'
     return _ParsedRequestBody(required=required, unsendable_reason=declared)
 
 
-def _properties_body(
-    family: _BodyMediaFamily,
+def _per_property_request_body(
+    family: _RequestBodyMediaFamily,
     media_type: str,
     media: dict[str, typing.Any],
     schema: dict[str, typing.Any],
@@ -1076,7 +1079,7 @@ def _properties_body(
             )
         else:
             unsendable_fields.append((property_name, parameter.declared_style))
-    info = RequestBodyInfo(media_type=media_type, encoding=family.encoding, layout='properties', required=required)
+    info = RequestBodyInfo(media_type=media_type, encoding=family.encoding, layout='per_property', required=required)
     return _ParsedRequestBody(
         required=required,
         info=info,
@@ -1085,8 +1088,8 @@ def _properties_body(
     )
 
 
-def _whole_body(
-    family: _BodyMediaFamily,
+def _single_parameter_request_body(
+    family: _RequestBodyMediaFamily,
     media_type: str,
     schema: dict[str, typing.Any],
     request_body: dict[str, typing.Any],
@@ -1094,11 +1097,11 @@ def _whole_body(
     required: bool,
     other_parameters: list[ParameterInfo],
 ) -> _ParsedRequestBody:
-    """A body sent whole as the value of one ``body`` parameter, named by the first free ``_WHOLE_BODY_PARAMETER_NAMES``."""
+    """A body sent as the value of one ``body`` parameter, named by the first free ``_REQUEST_BODY_PARAMETER_NAMES``."""
     taken = {name for parameter in other_parameters for name in (parameter.name, _identifier(parameter.name))}
-    name = next((name for name in _WHOLE_BODY_PARAMETER_NAMES if name not in taken), None)
+    name = next((name for name in _REQUEST_BODY_PARAMETER_NAMES if name not in taken), None)
     if name is None:
-        names = ' and '.join(_WHOLE_BODY_PARAMETER_NAMES)
+        names = ' and '.join(_REQUEST_BODY_PARAMETER_NAMES)
         return _ParsedRequestBody(
             required=required, unsendable_reason=f'{media_type}, whose parameter names {names} are taken'
         )
@@ -1110,13 +1113,13 @@ def _whole_body(
         schema=schema,
     )
     info = RequestBodyInfo(
-        media_type=media_type, encoding=family.encoding, layout='whole', required=required, parameter=name
+        media_type=media_type, encoding=family.encoding, layout='single_parameter', required=required, parameter=name
     )
     return _ParsedRequestBody(required=required, info=info, parameters=[parameter])
 
 
 def _identifier(name: str) -> str:
-    """``name`` with every character a Python identifier cannot hold replaced, as ``exposure`` sanitises it."""
+    """``name`` with every character a Python identifier cannot hold replaced, as ``exposure`` sanitizes it."""
     return _INVALID_IDENTIFIER_CHARS.sub('_', name)
 
 

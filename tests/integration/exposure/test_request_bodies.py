@@ -31,7 +31,7 @@ _CUSTOMER_FORM = {
 
 
 def _spec(tmp_path: pathlib.Path) -> pathlib.Path:
-    """A spec with a form body, a JSON Patch body that goes whole, and a multipart upload the gateway cannot send."""
+    """A spec with a form body, a JSON Patch body in one parameter, and a multipart upload the gateway cannot send."""
     return write_spec(
         tmp_path,
         combined_spec(
@@ -102,7 +102,7 @@ class TestRequestBodiesEndToEnd:
         assert result.is_error is False, text_of(result)
         assert upstream_requests[-1].content == b'email=a%40b.c'
 
-    async def test_a_whole_body_takes_its_shaping_under_its_name(self, tmp_path, upstream_requests):
+    async def test_a_body_parameter_takes_its_shaping_under_its_name(self, tmp_path, upstream_requests):
         operations = {
             'patchCustomer': {'tool': {'params_strategy': 'merge', 'params': {'body': {'description': 'Ops.'}}}}
         }

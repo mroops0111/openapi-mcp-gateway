@@ -10,7 +10,7 @@ import urllib.parse
 
 import httpx
 
-from ._encoded_body import EncodedBody
+from ._encoded_request_body import EncodedRequestBody
 
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ class UpstreamHttpClient:
         method: str,
         path: str,
         query_string: str = '',
-        body: EncodedBody | None = None,
+        body: EncodedRequestBody | None = None,
         headers: dict[str, str] | None = None,
         redacted_query: collections.abc.Collection[str] = (),
     ) -> dict[str, typing.Any] | UpstreamBinaryBody:

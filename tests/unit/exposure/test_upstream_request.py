@@ -44,7 +44,7 @@ class TestQuerySerialization:
         )
 
     async def test_forwarded_arguments_go_out_under_their_spec_name(self, upstream_requests):
-        """A request expression forwarding ``$`` sends a sanitised argument name as the spec names it."""
+        """A request expression forwarding ``$`` sends a sanitized argument name as the spec names it."""
         operation = shaped_operation([query_parameter('fields[account]', explode=False)], request='$')
         query = await self._sent_query(upstream_requests, operation, {'fields_account_': ['a', 'b']})
         assert query == 'fields%5Baccount%5D=a,b'
@@ -254,7 +254,7 @@ class TestArgumentsTheRequestCannotCarry:
         text = await self._refused(upstream_requests, operation, {'q': 'x'})
         assert text == 'These path parameters have no value: id'
 
-    async def test_request_expression_may_name_a_placeholder_by_its_sanitised_name(self, upstream_requests):
+    async def test_request_expression_may_name_a_placeholder_by_its_sanitized_name(self, upstream_requests):
         """A ``request`` expression may name ``{thing-id}`` as ``thing_id``, as it may a header or query parameter."""
         operation = self._path_operation(
             '/things/{thing-id}',
@@ -278,9 +278,13 @@ class TestArgumentsTheRequestCannotCarry:
 
 
 # A form body whose ``metadata`` declares ``deepObject``, as Stripe's do.
-_FORM_BODY = RequestBodyInfo(media_type='application/x-www-form-urlencoded', encoding='form', layout='properties')
-_WHOLE_JSON_PATCH = RequestBodyInfo(
-    media_type='application/json-patch+json', encoding='json', layout='whole', required=True, parameter='body'
+_FORM_BODY = RequestBodyInfo(media_type='application/x-www-form-urlencoded', encoding='form', layout='per_property')
+_SINGLE_PARAMETER_JSON_PATCH = RequestBodyInfo(
+    media_type='application/json-patch+json',
+    encoding='json',
+    layout='single_parameter',
+    required=True,
+    parameter='body',
 )
 
 
@@ -310,7 +314,7 @@ def _patch_operation(**fields) -> OperationInfo:
         ],
         method='patch',
         path='/things/{id}',
-        request_body=_WHOLE_JSON_PATCH,
+        request_body=_SINGLE_PARAMETER_JSON_PATCH,
         **fields,
     )
 
@@ -332,7 +336,7 @@ class TestRequestBodies:
         await register_tool(operation).call({'who': 'a@b.c'})
         assert upstream_requests[-1].content == b'email=a%40b.c&note=hi'
 
-    async def test_a_whole_body_is_sent_as_its_value(self, upstream_requests):
+    async def test_a_single_parameter_body_is_sent_as_its_value(self, upstream_requests):
         patch = [{'op': 'replace', 'path': '/name', 'value': 'x'}]
         result = await register_tool(_patch_operation()).call({'id': '7', 'body': patch})
         assert result.is_error is False
@@ -341,7 +345,7 @@ class TestRequestBodies:
         assert request.headers['content-type'] == 'application/json-patch+json'
         assert json.loads(request.content) == patch
 
-    async def test_a_request_expression_fills_the_whole_body_by_its_name(self, upstream_requests):
+    async def test_a_request_expression_fills_the_body_parameter_by_its_name(self, upstream_requests):
         operation = _patch_operation(
             params={'id': {'type': 'string'}, 'name': {'type': 'string'}},
             params_strategy='replace',
@@ -350,8 +354,8 @@ class TestRequestBodies:
         await register_tool(operation).call({'id': '7', 'name': 'x'})
         assert json.loads(upstream_requests[-1].content) == [{'op': 'replace', 'path': '/name', 'value': 'x'}]
 
-    async def test_other_keys_of_a_whole_body_make_an_object(self, upstream_requests):
-        """An expression written before bodies could go whole, for a ``oneOf`` body, still sends its keys."""
+    async def test_other_keys_beside_a_body_parameter_make_an_object(self, upstream_requests):
+        """An expression written before one parameter could hold a body, for a ``oneOf`` body, still sends its keys."""
         operation = shaped_operation(
             [ParameterInfo(name='body', location='body', schema={'oneOf': [{'type': 'object'}, {'type': 'array'}]})],
             method='post',
@@ -359,14 +363,14 @@ class TestRequestBodies:
             params_strategy='replace',
             request='{"name": name, "email": "e@x"}',
             request_body=RequestBodyInfo(
-                media_type='application/json', encoding='json', layout='whole', parameter='body'
+                media_type='application/json', encoding='json', layout='single_parameter', parameter='body'
             ),
         )
         result = await register_tool(operation).call({'name': 'n'})
         assert result.is_error is False
         assert json.loads(upstream_requests[-1].content) == {'name': 'n', 'email': 'e@x'}
 
-    async def test_the_whole_body_beside_other_keys_is_refused(self, upstream_requests):
+    async def test_the_body_parameter_beside_other_keys_is_refused(self, upstream_requests):
         operation = _patch_operation(request='{"id": id, "body": body, "stray": 1}')
         result = await register_tool(operation).call({'id': '7', 'body': []})
         assert result.is_error is True
@@ -379,7 +383,10 @@ class TestRequestBodies:
             method='post',
             request='{"body": ["not", "an", "object"]}',
             request_body=RequestBodyInfo(
-                media_type='application/x-www-form-urlencoded', encoding='form', layout='whole', parameter='body'
+                media_type='application/x-www-form-urlencoded',
+                encoding='form',
+                layout='single_parameter',
+                parameter='body',
             ),
         )
         result = await register_tool(operation).call({})

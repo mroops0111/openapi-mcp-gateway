@@ -26,7 +26,7 @@ from tests.served_tool import ServedTool, tool_names
 
 
 class TestToolGeneration:
-    """In end-to-end tool registration, name sanitisation flows through to the upstream call."""
+    """In end-to-end tool registration, name sanitization flows through to the upstream call."""
 
     def _generator(self) -> tuple[ToolGenerator, MCPServer]:
         """Build a fresh generator + MCPServer pair for each test."""
@@ -34,7 +34,7 @@ class TestToolGeneration:
         return ToolGenerator(mcp=mcp, connection=UpstreamConnection(base_url=API_URL)), mcp
 
     async def test_tool_name_with_slash_sanitized(self):
-        """A slash in ``operation_id`` is sanitised before tool registration."""
+        """A slash in ``operation_id`` is sanitized before tool registration."""
         generator, mcp = self._generator()
         operation = OperationInfo(
             operation_id='meta/root',
@@ -45,7 +45,7 @@ class TestToolGeneration:
         assert 'meta_root' in set(await tool_names(mcp))
 
     def test_param_name_with_dash_sanitized(self):
-        """A dashed parameter name is exposed via its sanitised identifier on the tool signature."""
+        """A dashed parameter name is exposed via its sanitized identifier on the tool signature."""
         operation = OperationInfo(
             operation_id='get_thing',
             method='get',
@@ -59,7 +59,7 @@ class TestToolGeneration:
         assert 'enterprise-team' not in signature.parameters
 
     async def test_dashed_param_sent_with_original_name(self, mock_upstream):
-        """Sanitised python name maps back to the original API name when calling upstream."""
+        """Sanitized python name maps back to the original API name when calling upstream."""
         captured: dict = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

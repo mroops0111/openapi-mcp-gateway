@@ -17,7 +17,7 @@ from ._shared import (
     derive_description,
     derive_name,
     get_override,
-    iter_unique_sanitised_parameters,
+    iter_unique_sanitized_parameters,
     schema_to_python_type,
 )
 from ._upstream_call import UpstreamConnection, UpstreamOperationCall
@@ -186,11 +186,11 @@ def build_tool_signature(operation: OperationInfo) -> tuple[inspect.Signature, d
 
     Parameter order is required parameters first, then the framework-injected ``ctx``,
     then optional parameters with ``default=None``.
-    Dedupes by sanitised identifier.
+    Dedupes by sanitized identifier.
     """
     ordered_parameters = [
         (name, parameter)
-        for name, parameter in iter_unique_sanitised_parameters(operation.parameters)
+        for name, parameter in iter_unique_sanitized_parameters(operation.parameters)
         if parameter.visible
     ]
     # Namespace nested model names by operationId,

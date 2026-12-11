@@ -423,7 +423,7 @@ class TestHeaders:
         assert carried['params'] == {'q': 'ABC'}
 
     async def test_request_key_naming_a_header_routes_to_header(self, mock_upstream):
-        """A request result key naming a header, by spec or sanitised name, is sent as that header only."""
+        """A request result key naming a header, by spec or sanitized name, is sent as that header only."""
         captured: dict = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

@@ -320,8 +320,8 @@ class TestCallOperation:
         assert isinstance(raised.value.__cause__, ValueError)
         assert 'Unknown operation' in str(raised.value.__cause__)
 
-    async def test_sanitised_arg_name_reaches_upstream(self, mock_upstream):
-        """Dashed query params are exposed with sanitised keys, while upstream sees the original name."""
+    async def test_sanitized_arg_name_reaches_upstream(self, mock_upstream):
+        """Dashed query params are exposed with sanitized keys, while upstream sees the original name."""
         captured: dict = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

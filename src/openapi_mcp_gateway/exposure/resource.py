@@ -14,7 +14,7 @@ from ._shared import (
     derive_description,
     derive_name,
     get_override,
-    iter_unique_sanitised_parameters,
+    iter_unique_sanitized_parameters,
     sanitize_name,
     schema_to_python_type,
     split_by_location,
@@ -40,7 +40,7 @@ def derive_resource_uri(server_name: str, operation: OperationInfo) -> str:
     """Return the URI template for ``operation`` exposed as an MCP resource.
 
     Honors ``x-mcp-integration.expose.resource.uri_template`` verbatim when set.
-    Otherwise builds ``{server_name}://{path}``, rewriting OpenAPI path placeholders into sanitised Python identifiers,
+    Otherwise builds ``{server_name}://{path}``, rewriting OpenAPI path placeholders into sanitized Python identifiers,
     so MCPServer's ``{(\\w+)}`` template regex matches.
     """
     override = get_override(operation, 'resource')
@@ -96,7 +96,7 @@ class ResourceGenerator:
     """Register one MCP resource per ``OperationInfo`` in the input list.
 
     Inputs are assumed to be GET operations with no required non-path parameters.
-    URI placeholders are sanitised to valid Python identifiers, so MCPServer's template regex matches.
+    URI placeholders are sanitized to valid Python identifiers, so MCPServer's template regex matches.
     Each resource's scope requirement is recorded in ``scope_registry`` under its URI or URI template,
     which is what a ``resources/read`` and its ``Mcp-Name`` header carry.
     """
@@ -161,7 +161,7 @@ def _build_resource_signature(
     annotations: dict[str, typing.Any] = {}
     signature_parameters: list[inspect.Parameter] = []
     signature_types = SignatureTypes(schema_defs, prefix='')
-    for parameter_name, parameter in iter_unique_sanitised_parameters(path_parameters):
+    for parameter_name, parameter in iter_unique_sanitized_parameters(path_parameters):
         python_type = schema_to_python_type(parameter.schema_, signature_types=signature_types)
         signature_parameters.append(
             inspect.Parameter(

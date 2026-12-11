@@ -70,7 +70,7 @@ class UpstreamOperationCall:
        to send the user to sign in again, and it never does by default.
     4. **Shape the Response**: :class:`ResponseShaper` turns a successful body into the tool result.
 
-    A call takes the sanitised parameter names as keyword arguments,
+    A call takes the sanitized parameter names as keyword arguments,
     plus ``ctx`` for the MCPServer-injected :class:`Context`.
     Shaping follows ``operation``, and the request follows ``spec_operation``, the operation before shaping,
     which defaults to ``operation``.

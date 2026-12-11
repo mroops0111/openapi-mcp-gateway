@@ -11,7 +11,7 @@ from mcp.server.mcpserver import Context
 
 from openapi_mcp_gateway.auth.upstream.resolver import UpstreamAuthResolver
 from openapi_mcp_gateway.exposure import (
-    EncodedBody,
+    EncodedRequestBody,
     ToolGenerator,
     UpstreamBinaryBody,
     UpstreamConnection,
@@ -51,7 +51,7 @@ async def test_a_body_goes_under_its_media_type_unless_a_header_names_one(header
     """The encoded bytes go out as they are, and the body names its ``Content-Type`` when the caller gives none."""
     async with UpstreamHttpClient(API_URL) as client:
         await client.request(
-            'POST', '/things', body=EncodedBody(b'a=1', 'application/x-www-form-urlencoded'), headers=headers
+            'POST', '/things', body=EncodedRequestBody(b'a=1', 'application/x-www-form-urlencoded'), headers=headers
         )
 
     assert upstream_requests[0].content == b'a=1'
