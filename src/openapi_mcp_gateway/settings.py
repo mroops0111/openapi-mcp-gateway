@@ -572,6 +572,8 @@ class ServerConfig(pydantic.BaseModel):
     auth: AuthConfig = AuthConfig()
     policy: PolicyConfig = PolicyConfig()
     timeout: float = 90
+    # How often, in seconds, a call still waiting on the upstream sends the client a progress notification.
+    progress_interval: float = pydantic.Field(default=10, gt=0)
     exposure: ExposureConfig = ExposureConfig()
     operations: dict[str, OperationOverride] = pydantic.Field(default_factory=dict)
     # The spec's own security, overridden in the spec's own shape.

@@ -69,6 +69,7 @@ These fields name the server and say where its API is.
 | `spec` | string | required | Path or URL of the OpenAPI 3 document, JSON or YAML. A Swagger 2.0 document is refused, so convert it first. A relative path resolves against the working directory. |
 | `base_url` | string | from spec | Override the upstream base URL |
 | `timeout` | float | `90` | Upstream HTTP timeout in seconds |
+| `progress_interval` | float | `10` | Seconds between the progress notifications of a call still waiting on the upstream, sent when the client asked for progress. The first comes after 2 seconds, or sooner when the interval is shorter, so a fast call sends none. |
 | `headers` | map | `{}` | Static headers sent on every upstream call, such as an API version. Values take `${ENV_VAR}`, and an unset variable leaves the header out. A header the call itself sends takes precedence. `Authorization` is refused, since it belongs to `auth`. |
 | `security_schemes` | map | `{}` | Security schemes in the OpenAPI `securitySchemes` shape, merged into the spec's, each replacing one of the same name. For a spec that declares none, or declares one wrongly |
 | `security` | list | from spec | Replaces the spec's root `security`, in its OpenAPI shape, such as `[{token: []}]`. An operation that declares its own keeps it. Every scheme named must be declared |
