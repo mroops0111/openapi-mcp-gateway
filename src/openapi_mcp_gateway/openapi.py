@@ -402,6 +402,9 @@ class OperationInfo(pydantic.BaseModel):
     unsendable_parameters: list[str] = pydantic.Field(default_factory=list)
     # The body the operation sends, or ``None`` when it declares none the gateway can send.
     request_body: RequestBodyInfo | None = None
+    # Why the body the operation declares cannot be sent, such as its media types,
+    # or ``None`` when it declares none or ``request_body`` holds it.
+    unsendable_request_body: str | None = None
 
     @property
     def tool_exposed(self) -> bool:
@@ -623,6 +626,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                 continue
 
             request_body_info: RequestBodyInfo | None = None
+            unsendable_request_body: str | None = None
             raw_request_body = operation.get('requestBody', {})
             if '$ref' in raw_request_body:
                 raw_request_body = resolve_ref(raw, raw_request_body['$ref'])
@@ -641,6 +645,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                 elif body.info is None:
                     unsendable_body_counts[body.unsendable_reason] += 1
                 request_body_info = body.info
+                unsendable_request_body = body.unsendable_reason if body.info is None else None
                 parameters.extend(body.parameters)
                 unsendable_parameter_names.extend(name for name, _ in body.unsendable_fields)
                 unsendable_reason_counts.update(style for _, style in body.unsendable_fields)
@@ -664,6 +669,7 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                     response_media=response_media.build(_success_response_schema(raw, operation)),
                     unsendable_parameters=unsendable_parameter_names,
                     request_body=request_body_info,
+                    unsendable_request_body=unsendable_request_body,
                 )
             )
 

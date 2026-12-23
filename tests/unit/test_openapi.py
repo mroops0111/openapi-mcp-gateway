@@ -755,6 +755,7 @@ class TestRequestBodyMediaTypes:
             )
         [operation] = spec.operations
         assert operation.request_body is None
+        assert operation.unsendable_request_body == 'multipart/form-data'
         assert operation.parameters == []
         assert 'Mounting POST /things without its required request body (multipart/form-data)' in caplog.text
 
@@ -762,6 +763,7 @@ class TestRequestBodyMediaTypes:
         with caplog.at_level('WARNING'):
             operation = self._parsed(operation_spec(body_content={'text/plain': {'schema': {'type': 'string'}}}))
         assert operation.request_body is None
+        assert operation.unsendable_request_body == 'text/plain'
         assert operation.parameters == []
         assert 'Left out the optional request body of 1 operations of "Test API"' in caplog.text
         assert 'text/plain (1)' in caplog.text
@@ -771,6 +773,7 @@ class TestRequestBodyMediaTypes:
             operation_spec(body_content={'application/json': {'schema': _object(name='string')}}, method='get')
         )
         assert operation.request_body is None
+        assert operation.unsendable_request_body is None
         assert operation.parameters == []
 
 

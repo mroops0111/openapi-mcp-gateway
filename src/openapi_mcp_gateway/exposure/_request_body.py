@@ -16,7 +16,7 @@ from ._shared import sanitize_name
 from ._upstream_http import UpstreamRequestBody
 
 
-# The body a ``request`` expression's leftover keys fill on an operation that declares none the gateway can send,
+# The body a ``request`` expression's leftover keys fill on an operation that declares none,
 # a JSON object, as before any other media type could be sent.
 _UNDECLARED_REQUEST_BODY = RequestBodyInfo(media_type='application/json', encoding='json', layout='per_property')
 
@@ -176,7 +176,13 @@ class RequestBodyPlan:
 
     @classmethod
     def for_operation(cls, operation: OperationInfo) -> typing.Self:
-        """The plan of ``operation``'s body, or a JSON object of a ``request`` expression's keys where it declares none."""
+        """The plan of ``operation``'s body, or a JSON object of a ``request`` expression's keys where it declares none.
+
+        Where it declares a body the gateway cannot send, the plan refuses any body keys,
+        rather than send them in a media type the upstream never declared.
+        """
+        if operation.unsendable_request_body is not None:
+            return cls(PerPropertyRequestBodyLayout(), _UnsendableRequestBodyEncoder(operation.unsendable_request_body))
         request_body = operation.request_body or _UNDECLARED_REQUEST_BODY
         fields = {parameter.name: parameter for parameter in operation.parameters if parameter.location == 'body'}
         layout = REQUEST_BODY_LAYOUTS[request_body.layout].for_request_body(request_body)
@@ -189,3 +195,21 @@ class RequestBodyPlan:
         """
         value = self.layout.value(body_arguments)
         return None if value is None else self.encoder.encode(value)
+
+
+class _UnsendableRequestBodyEncoder(RequestBodyEncoder):
+    """The body of an operation that declares one the gateway cannot send, which refuses every value.
+
+    ``reason`` says why it cannot be sent, such as its media types.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(media_type='', fields={})
+        self._reason = reason
+
+    def encode(self, value: typing.Any) -> UpstreamRequestBody:
+        keys = ', '.join(value) if isinstance(value, dict) else type(value).__name__
+        raise RequestBodyError(
+            f'The operation declares a request body the gateway cannot send ({self._reason}), '
+            f'so these body keys cannot be sent: {keys}'
+        )
