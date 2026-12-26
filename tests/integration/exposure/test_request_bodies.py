@@ -92,6 +92,24 @@ class TestRequestBodiesEndToEnd:
     async def test_an_operation_whose_required_body_cannot_be_sent_stays_findable(self, tmp_path):
         assert 'upload_file' in await tool_names(_gateway(_spec(tmp_path)))
 
+    async def test_body_keys_for_a_body_it_cannot_send_are_refused(self, tmp_path, upstream_requests):
+        """A ``request`` expression's keys are not sent as JSON in place of the multipart body the spec declares."""
+        operations = {'uploadFile': {'tool': {'params_strategy': 'replace', 'request': '{"purpose": "avatar"}'}}}
+        async with Client(server_mcp(_gateway(_spec(tmp_path), operations=operations))) as client:
+            result = await client.call_tool('upload_file', {})
+
+        assert result.is_error is True
+        assert 'multipart/form-data' in text_of(result)
+        assert 'purpose' in text_of(result)
+        assert upstream_requests == []
+
+    async def test_an_operation_whose_body_cannot_be_sent_is_called_without_one(self, tmp_path, upstream_requests):
+        async with Client(server_mcp(_gateway(_spec(tmp_path)))) as client:
+            result = await client.call_tool('upload_file', {})
+
+        assert result.is_error is False
+        assert upstream_requests[-1].content == b''
+
     async def test_call_operation_sends_a_form_body(self, tmp_path, upstream_requests):
         gateway = _gateway(_spec(tmp_path), exposure=ExposureConfig(style='dynamic'))
         async with Client(server_mcp(gateway)) as client:
