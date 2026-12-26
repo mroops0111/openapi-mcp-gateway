@@ -1,7 +1,9 @@
+import itertools
 import typing
 from unittest.mock import AsyncMock, MagicMock
 
 import anyio
+import anyio.lowlevel
 import pytest
 from mcp.server.mcpserver import Context
 
@@ -33,24 +35,36 @@ class TestHeartbeat:
     """A heartbeat reports while its block runs, and stops when the block ends."""
 
     async def test_reports_after_the_delay_and_then_every_interval(self):
+        """Paced by the reports themselves, so a slow machine only makes the block last longer."""
         progress, context = _progress()
+        elapsed: list[float] = []
+        third_report = anyio.Event()
 
-        async with progress.heartbeat(lambda elapsed: f'{elapsed:.1f}', interval=0.1, delay=0.05):
-            await anyio.sleep(0.3)
+        def message(seconds: float) -> str:
+            elapsed.append(seconds)
+            if len(elapsed) == 3:
+                third_report.set()
+            return f'{seconds:.2f}'
+
+        with anyio.fail_after(5):
+            async with progress.heartbeat(message, interval=0.1, delay=0.05):
+                await third_report.wait()
+        reported = len(elapsed)
         await anyio.sleep(0.15)
 
-        elapsed = [float(message) for message in _messages(context)]
-        assert len(elapsed) == 3
-        assert elapsed == sorted(elapsed)
+        assert len(elapsed) == reported
+        # The event loop may wake a sleeper up to its clock resolution early, which the margin absorbs.
+        assert elapsed[0] >= 0.05 - 0.01
+        assert all(later - earlier >= 0.1 - 0.01 for earlier, later in itertools.pairwise(elapsed))
         values = [call.args[0] for call in context.report_progress.await_args_list]
-        assert values == [1, 2, 3]
+        assert values == list(range(1, reported + 1))
 
     async def test_a_block_shorter_than_the_delay_reports_nothing(self):
         progress, context = _progress()
 
-        async with progress.heartbeat(lambda _: 'tick', interval=0.05, delay=0.2):
-            await anyio.sleep(0.01)
-        await anyio.sleep(0.25)
+        async with progress.heartbeat(lambda _: 'tick', interval=0.05, delay=1):
+            await anyio.lowlevel.checkpoint()
+        await anyio.sleep(0.1)
 
         assert _messages(context) == []
 
