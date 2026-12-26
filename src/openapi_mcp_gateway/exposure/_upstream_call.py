@@ -27,6 +27,10 @@ from .reauthorization import NO_SIGN_IN_POLICY, UpstreamSignInPolicy, send_with_
 # so forwarding these verbatim stitches that hop into one distributed trace.
 _TRACE_CONTEXT_META_KEYS = ('traceparent', 'tracestate', 'baggage')
 
+# How long an upstream call runs before its first heartbeat, in seconds, so a fast call stays quiet.
+# A shorter ``progress_interval`` brings the first one forward.
+_FIRST_HEARTBEAT_DELAY = 2.0
+
 
 @dataclasses.dataclass(frozen=True)
 class UpstreamConnection:
@@ -37,6 +41,7 @@ class UpstreamConnection:
     ``auth_resolver`` supplies the flow's credential on every call to an operation that needs it,
     and ``credential_plan`` the static credentials each operation settled on at startup, which win a collision.
     ``reauthorizer`` cures an upstream refusal of the caller's own upstream token, where the flow holds one.
+    ``progress_interval`` is how often, in seconds, a call still waiting on the upstream tells the client so.
     The static headers and the plan may hold secrets, so the ``repr`` leaves them out.
     """
 
@@ -45,6 +50,7 @@ class UpstreamConnection:
     credential_plan: UpstreamCredentialPlan = dataclasses.field(default_factory=UpstreamCredentialPlan, repr=False)
     reauthorizer: UpstreamReauthorizer = dataclasses.field(default_factory=UpstreamNoReauthorizer)
     timeout: float = 90
+    progress_interval: float = 10
     transport: httpx.AsyncBaseTransport | None = None
     # Static per-server headers, sent on every call beneath the auth and per-call headers.
     headers: dict[str, str] = dataclasses.field(default_factory=dict, repr=False)
@@ -66,6 +72,7 @@ class UpstreamOperationCall:
        the schema a tool advertises, and turns them into upstream arguments.
     2. **Build the Request**: :class:`UpstreamRequestBuilder` lays them out as the spec declares.
     3. **Send**: an upstream that says the user's token expired gets the token renewed and the request sent once more.
+       A call that waits on the upstream reports a heartbeat every ``progress_interval`` seconds.
        ``sign_in_policy`` decides whether a refusal a renewal cannot cure asks the client
        to send the user to sign in again, and it never does by default.
     4. **Shape the Response**: :class:`ResponseShaper` turns a successful body into the tool result.
@@ -114,10 +121,18 @@ class UpstreamOperationCall:
         unsent = await self._sign_in_policy.await_answer(context, self._reauthorizer, progress)
         if unsent is not None:
             return unsent
-        await progress.report(f'Sending request to {self._method.upper()} {self._path} ...')
+        operation = f'{self._method.upper()} {self._path}'
+        await progress.report(f'Sending request to {operation} ...')
+        interval = self._connection.progress_interval
+        heartbeat = progress.heartbeat(
+            lambda elapsed: f'Waiting for {operation} ... ({elapsed:.0f} s)',
+            interval=interval,
+            delay=min(_FIRST_HEARTBEAT_DELAY, interval),
+        )
 
         try:
-            body = await send_with_renewal(lambda: self._send(context, request), self._reauthorizer)
+            async with heartbeat:
+                body = await send_with_renewal(lambda: self._send(context, request), self._reauthorizer)
         except httpx.HTTPStatusError as exception:
             await progress.finish('Request completed (upstream error)')
             offered = await self._sign_in_policy.ask(context, self._reauthorizer, exception.response)

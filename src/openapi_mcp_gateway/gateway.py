@@ -439,6 +439,7 @@ class Gateway:
             credential_plan=credential_plan,
             reauthorizer=auth.reauthorizer,
             timeout=server_config.timeout,
+            progress_interval=server_config.progress_interval,
             transport=transport,
             headers=server_config.resolve_headers(),
         )

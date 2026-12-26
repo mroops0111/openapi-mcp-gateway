@@ -1,7 +1,6 @@
 import abc
 import typing
 
-import anyio
 import httpx
 from mcp.server.mcpserver import Context
 from mcp.types import (
@@ -112,10 +111,10 @@ class UpstreamUrlElicitationSignInPolicy(UpstreamSignInPolicy):
             return None
         if answer != 'accept':
             return _unsent_result('The user turned down signing in to the upstream again, so the request was not sent.')
-        async with anyio.create_task_group() as group:
-            group.start_soon(_report_waiting, progress)
+        async with progress.heartbeat(
+            lambda _elapsed: 'Waiting for the new upstream sign-in ...', interval=_SIGN_IN_PROGRESS_INTERVAL
+        ):
             finished = await reauthorizer.wait_for_sign_in(SIGN_IN_WAIT_SECONDS)
-            group.cancel_scope.cancel()
         if finished:
             return None
         return _unsent_result(
@@ -140,12 +139,6 @@ class UpstreamUrlElicitationSignInPolicy(UpstreamSignInPolicy):
 
 # The policy of a tool call, which holds no state, so every tool shares it.
 URL_ELICITATION_SIGN_IN_POLICY = UpstreamUrlElicitationSignInPolicy()
-
-
-async def _report_waiting(progress: CallProgress) -> None:
-    while True:
-        await progress.report('Waiting for the new upstream sign-in ...')
-        await anyio.sleep(_SIGN_IN_PROGRESS_INTERVAL)
 
 
 def _unsent_result(message: str) -> CallToolResult:
