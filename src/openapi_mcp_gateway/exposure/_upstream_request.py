@@ -141,7 +141,7 @@ class UpstreamRequestBuilder:
             elif self._body_plan is None:
                 located.query[key] = value
             else:
-                located.body[self._body_plan.layout.locate(key)] = value
+                located.body[self._body_plan.locate(key)] = value
         return located
 
     def _build_path(self, path_arguments: dict[str, typing.Any]) -> str | CallToolResult:

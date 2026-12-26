@@ -136,7 +136,7 @@ Within one of these, a body whose properties can each become a parameter wins ov
 - **Form Fields**: each field is sent in the `style` its media type's `encoding` declares, `form` or `deepObject`, as Stripe's nested fields are. Declaring `explode` alone also means `form`. A field that declares neither takes the form defaults, so an array repeats its name and an object goes as JSON. An exploded `form` object whose property names another field is refused, so it cannot override that field.
 - **Nested `deepObject` Values**: OpenAPI defines `deepObject` only for an object of plain values. A nested object or an array, in a form field or a query parameter, follows the bracket convention Stripe and Rails read, so `{"a": {"b": 1}, "c": [2]}` under `filter` goes as `filter[a][b]=1&filter[c][0]=2`.
 - **Configured `Content-Type`**: a `Content-Type` in the server's `headers` wins over the media type the spec declares, for a spec that declares the wrong one.
-- **Other Media Types**: a body in only `multipart/form-data`, `application/octet-stream` or another type is left out, and startup logs a warning. An operation whose required body is left out stays listed, and its calls fail upstream.
+- **Other Media Types**: a body in only `multipart/form-data`, `application/octet-stream` or another type is left out, and startup logs a warning. An operation whose required body is left out stays listed, and its calls fail upstream. A `request` expression that gives such an operation body fields is refused at call time, rather than sending them as JSON.
 
 To shape one field of a body held by one parameter, declare the fields you want the model to fill with `params_strategy: replace` and build the body in `request` under the parameter's name:
 

@@ -4,7 +4,7 @@ import dataclasses
 import json
 import typing
 
-from ..openapi import OperationInfo, ParameterInfo, RequestBodyInfo
+from ..openapi import OperationInfo, ParameterInfo, RequestBodyInfo, UnsendableRequestBodyInfo
 from ._parameter_serialization import (
     SERIALIZERS_BY_STYLE,
     UNDECLARED_STYLE_SERIALIZER,
@@ -16,7 +16,7 @@ from ._shared import sanitize_name
 from ._upstream_http import UpstreamRequestBody
 
 
-# The body a ``request`` expression's leftover keys fill on an operation that declares none the gateway can send,
+# The body a ``request`` expression's leftover keys fill on an operation that declares none,
 # a JSON object, as before any other media type could be sent.
 _UNDECLARED_REQUEST_BODY = RequestBodyInfo(media_type='application/json', encoding='json', layout='per_property')
 
@@ -167,25 +167,75 @@ REQUEST_BODY_LAYOUTS: dict[str, type[RequestBodyLayout]] = {
 }
 
 
+class RequestBodyPlan(abc.ABC):
+    """How one operation sends its body, one subclass per kind of body ``OperationInfo.request_body`` holds."""
+
+    @staticmethod
+    def for_operation(operation: OperationInfo) -> 'RequestBodyPlan':
+        """The plan of ``operation``'s body, or a JSON object of a ``request`` expression's keys where it declares none."""
+        request_body = operation.request_body
+        match request_body:
+            case RequestBodyInfo() | None:
+                fields = {
+                    parameter.name: parameter for parameter in operation.parameters if parameter.location == 'body'
+                }
+                return SendableRequestBodyPlan.for_request_body(request_body or _UNDECLARED_REQUEST_BODY, fields)
+            case UnsendableRequestBodyInfo():
+                return UnsendableRequestBodyPlan(request_body)
+            case _:
+                typing.assert_never(request_body)
+
+    @abc.abstractmethod
+    def locate(self, key: str) -> str:
+        """Return the ``body`` argument a ``request`` expression's ``key`` fills, by spec name."""
+
+    @abc.abstractmethod
+    def encode(self, body_arguments: dict[str, typing.Any]) -> UpstreamRequestBody | None:
+        """The body to send from the ``body`` arguments, or ``None`` when there is none.
+
+        Raise ``RequestBodyError`` when the arguments cannot form a body the operation can send.
+        """
+
+
 @dataclasses.dataclass(frozen=True)
-class RequestBodyPlan:
-    """How one operation sends its body, the layout its parameters carry it in and the encoder of its media type."""
+class SendableRequestBodyPlan(RequestBodyPlan):
+    """A body the gateway sends, the layout its parameters carry it in and the encoder of its media type."""
 
     layout: RequestBodyLayout
     encoder: RequestBodyEncoder
 
     @classmethod
-    def for_operation(cls, operation: OperationInfo) -> typing.Self:
-        """The plan of ``operation``'s body, or a JSON object of a ``request`` expression's keys where it declares none."""
-        request_body = operation.request_body or _UNDECLARED_REQUEST_BODY
-        fields = {parameter.name: parameter for parameter in operation.parameters if parameter.location == 'body'}
+    def for_request_body(
+        cls, request_body: RequestBodyInfo, fields: collections.abc.Mapping[str, ParameterInfo]
+    ) -> typing.Self:
+        """The plan of ``request_body``, whose ``fields`` are the operation's ``body`` parameters by spec name."""
         layout = REQUEST_BODY_LAYOUTS[request_body.layout].for_request_body(request_body)
         return cls(layout, REQUEST_BODY_ENCODERS[request_body.encoding](request_body.media_type, fields))
 
-    def encode(self, body_arguments: dict[str, typing.Any]) -> UpstreamRequestBody | None:
-        """The body to send from the ``body`` arguments, or ``None`` when there is none.
+    def locate(self, key: str) -> str:
+        return self.layout.locate(key)
 
-        Raise ``RequestBodyError`` when the arguments cannot form a body its media type carries.
-        """
+    def encode(self, body_arguments: dict[str, typing.Any]) -> UpstreamRequestBody | None:
         value = self.layout.value(body_arguments)
         return None if value is None else self.encoder.encode(value)
+
+
+@dataclasses.dataclass(frozen=True)
+class UnsendableRequestBodyPlan(RequestBodyPlan):
+    """A body the operation declares that the gateway cannot send, so a call goes out with none.
+
+    Any ``body`` argument is refused rather than sent in a media type the upstream never declared.
+    """
+
+    request_body: UnsendableRequestBodyInfo
+
+    def locate(self, key: str) -> str:
+        return key
+
+    def encode(self, body_arguments: dict[str, typing.Any]) -> UpstreamRequestBody | None:
+        if not body_arguments:
+            return None
+        raise RequestBodyError(
+            f'The operation declares a request body the gateway cannot send ({self.request_body.reason}), '
+            f'so these body keys cannot be sent: {", ".join(body_arguments)}'
+        )

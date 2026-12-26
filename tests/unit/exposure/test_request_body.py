@@ -15,7 +15,13 @@ from openapi_mcp_gateway.exposure import (
     SingleParameterRequestBodyLayout,
     UpstreamRequestBody,
 )
-from openapi_mcp_gateway.openapi import _REQUEST_BODY_MEDIA_FAMILIES, OperationInfo, ParameterInfo, RequestBodyInfo
+from openapi_mcp_gateway.openapi import (
+    _REQUEST_BODY_MEDIA_FAMILIES,
+    OperationInfo,
+    ParameterInfo,
+    RequestBodyInfo,
+    UnsendableRequestBodyInfo,
+)
 
 
 def _field(name: str, style: str | None = None, explode: bool | None = None) -> ParameterInfo:
@@ -150,6 +156,28 @@ class TestRequestBodyPlan:
         )
         body = RequestBodyPlan.for_operation(operation).encode({'metadata': {'k': 'v'}})
         assert body == UpstreamRequestBody(b'metadata%5Bk%5D=v', 'application/x-www-form-urlencoded')
+
+    def test_a_body_it_cannot_send_goes_out_without_one(self):
+        operation = OperationInfo(
+            operation_id='x',
+            method='post',
+            path='/x',
+            request_body=UnsendableRequestBodyInfo(reason='multipart/form-data'),
+        )
+        assert RequestBodyPlan.for_operation(operation).encode({}) is None
+
+    def test_a_body_it_cannot_send_refuses_body_keys(self):
+        """The keys are not sent as JSON in place of the body the spec declares."""
+        operation = OperationInfo(
+            operation_id='x',
+            method='post',
+            path='/x',
+            request_body=UnsendableRequestBodyInfo(reason='multipart/form-data'),
+        )
+        with pytest.raises(
+            RequestBodyError, match=r'\(multipart/form-data\), so these body keys cannot be sent: purpose'
+        ):
+            RequestBodyPlan.for_operation(operation).encode({'purpose': 'avatar'})
 
     def test_every_family_the_parser_chooses_has_an_encoder(self):
         """A media type added to the parser without its encoder would fail every call, so it fails here first."""
