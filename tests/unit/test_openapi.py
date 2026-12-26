@@ -6,6 +6,7 @@ import yaml
 
 from openapi_mcp_gateway.openapi import (
     RequestBodyInfo,
+    UnsendableRequestBodyInfo,
     UnsupportedSpecVersionError,
     expand_inline,
     expand_schema,
@@ -600,7 +601,7 @@ class TestRequestBodyMediaTypes:
                 }
             )
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.encoding == 'json'
         assert [parameter.name for parameter in operation.parameters] == ['json_field']
 
@@ -613,7 +614,7 @@ class TestRequestBodyMediaTypes:
                 }
             )
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.media_type == 'application/json'
 
     def test_a_json_suffix_is_sent_as_json_under_its_own_name(self):
@@ -628,7 +629,7 @@ class TestRequestBodyMediaTypes:
         operation = self._parsed(
             operation_spec(body_content={'Application/JSON; charset=utf-8': {'schema': _object(name='string')}})
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.media_type == 'Application/JSON; charset=utf-8'
         assert operation.request_body.encoding == 'json'
 
@@ -644,7 +645,7 @@ class TestRequestBodyMediaTypes:
                 method='patch',
             )
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.media_type == 'application/merge-patch+json'
 
     def test_an_array_body_is_one_parameter(self):
@@ -673,7 +674,7 @@ class TestRequestBodyMediaTypes:
         operation = self._parsed(
             operation_spec(body_content={'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.parameter == 'request_body'
 
     def test_a_body_parameter_with_no_free_name_is_left_out(self, caplog):
@@ -685,7 +686,7 @@ class TestRequestBodyMediaTypes:
             operation = self._parsed(
                 operation_spec(body_content={'application/json': {'schema': {'type': 'array'}}}, parameters=parameters)
             )
-        assert operation.request_body is None
+        assert isinstance(operation.request_body, UnsendableRequestBodyInfo)
         assert 'parameter names body and request_body are taken' in caplog.text
 
     def test_a_media_type_a_required_property_rules_out_gives_way_to_the_next(self):
@@ -703,7 +704,7 @@ class TestRequestBodyMediaTypes:
                 body_required=True,
             )
         )
-        assert operation.request_body is not None
+        assert isinstance(operation.request_body, RequestBodyInfo)
         assert operation.request_body.media_type == 'application/x-www-form-urlencoded; charset=utf-8'
 
     def test_a_body_with_properties_is_never_one_parameter(self, caplog):
@@ -713,7 +714,7 @@ class TestRequestBodyMediaTypes:
             'application/x-www-form-urlencoded': {'schema': schema, 'encoding': {'tags': {'style': 'pipeDelimited'}}}
         }
         operation = self._parsed(operation_spec(body_content=content))
-        assert operation.request_body is None
+        assert isinstance(operation.request_body, UnsendableRequestBodyInfo)
         assert 'property tags in style pipeDelimited' in caplog.text
 
     def test_a_form_body_is_one_parameter_only_as_an_object(self, caplog):
@@ -724,13 +725,13 @@ class TestRequestBodyMediaTypes:
                 }
             )
         )
-        assert free_form.request_body is not None
+        assert isinstance(free_form.request_body, RequestBodyInfo)
         assert free_form.request_body.layout == 'single_parameter'
         with caplog.at_level('WARNING'):
             array = self._parsed(
                 operation_spec(body_content={'application/x-www-form-urlencoded': {'schema': {'type': 'array'}}})
             )
-        assert array.request_body is None
+        assert isinstance(array.request_body, UnsendableRequestBodyInfo)
 
     @pytest.mark.parametrize(
         ('schema', 'is_object'),
@@ -743,7 +744,7 @@ class TestRequestBodyMediaTypes:
     )
     def test_a_form_body_is_an_object_by_type_or_by_object_keywords(self, schema, is_object):
         operation = self._parsed(operation_spec(body_content={'application/x-www-form-urlencoded': {'schema': schema}}))
-        assert (operation.request_body is not None) is is_object
+        assert isinstance(operation.request_body, RequestBodyInfo) is is_object
 
     def test_a_required_body_it_cannot_send_is_mounted_with_a_warning(self, caplog):
         """Kept as before, so search still finds it, and warned about, since its calls fail upstream."""
@@ -754,16 +755,14 @@ class TestRequestBodyMediaTypes:
                 )
             )
         [operation] = spec.operations
-        assert operation.request_body is None
-        assert operation.unsendable_request_body == 'multipart/form-data'
+        assert operation.request_body == UnsendableRequestBodyInfo(reason='multipart/form-data', required=True)
         assert operation.parameters == []
         assert 'Mounting POST /things without its required request body (multipart/form-data)' in caplog.text
 
     def test_an_optional_body_it_cannot_send_is_left_out_and_counted(self, caplog):
         with caplog.at_level('WARNING'):
             operation = self._parsed(operation_spec(body_content={'text/plain': {'schema': {'type': 'string'}}}))
-        assert operation.request_body is None
-        assert operation.unsendable_request_body == 'text/plain'
+        assert operation.request_body == UnsendableRequestBodyInfo(reason='text/plain')
         assert operation.parameters == []
         assert 'Left out the optional request body of 1 operations of "Test API"' in caplog.text
         assert 'text/plain (1)' in caplog.text
@@ -773,7 +772,6 @@ class TestRequestBodyMediaTypes:
             operation_spec(body_content={'application/json': {'schema': _object(name='string')}}, method='get')
         )
         assert operation.request_body is None
-        assert operation.unsendable_request_body is None
         assert operation.parameters == []
 
 
@@ -812,7 +810,7 @@ class TestFormFieldEncoding:
     def test_a_required_property_in_a_style_it_cannot_send_leaves_the_body_out(self, caplog):
         with caplog.at_level('WARNING'):
             [operation] = self._form_parameters({'expand': {'style': 'pipeDelimited'}}, required=['expand'])
-        assert operation.request_body is None
+        assert isinstance(operation.request_body, UnsendableRequestBodyInfo)
         assert 'property expand in style pipeDelimited' in caplog.text
 
     def test_json_bodies_ignore_encoding(self):
