@@ -133,6 +133,18 @@ class RequestBodyInfo(pydantic.BaseModel):
     parameter: str | None = None
 
 
+class UnsendableRequestBodyInfo(pydantic.BaseModel):
+    """The request body an operation declares that the gateway cannot send, kept so no call sends another in its place.
+
+    ``reason`` says what stops it, such as its media types or a required property in a style the gateway cannot send.
+    """
+
+    model_config = pydantic.ConfigDict(extra='forbid', frozen=True)
+
+    reason: str
+    required: bool = False
+
+
 class ExposedTool(typing.NamedTuple):
     """One tool a server exposes, the counterpart to ``OperationInfo``.
 
@@ -400,8 +412,8 @@ class OperationInfo(pydantic.BaseModel):
     response_media: ResponseMedia | None = None
     # The optional parameters left out of ``parameters``, by spec name, since the gateway cannot send them.
     unsendable_parameters: list[str] = pydantic.Field(default_factory=list)
-    # The body the operation sends, or ``None`` when it declares none the gateway can send.
-    request_body: RequestBodyInfo | None = None
+    # The body the operation declares, as the gateway sends it or as why it cannot, or ``None`` when it declares none.
+    request_body: RequestBodyInfo | UnsendableRequestBodyInfo | None = None
 
     @property
     def tool_exposed(self) -> bool:
@@ -622,13 +634,13 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                 )
                 continue
 
-            request_body_info: RequestBodyInfo | None = None
+            request_body_info: RequestBodyInfo | UnsendableRequestBodyInfo | None = None
             raw_request_body = operation.get('requestBody', {})
             if '$ref' in raw_request_body:
                 raw_request_body = resolve_ref(raw, raw_request_body['$ref'])
             if raw_request_body and method in BODY_METHODS:
                 body = _parse_request_body(raw, raw_request_body, defs, parameters)
-                if body.info is None and body.required:
+                if isinstance(body.info, UnsendableRequestBodyInfo) and body.info.required:
                     # Kept, unlike an operation with a required parameter it cannot send,
                     # so search still finds an upload whose multipart body a later release may send.
                     logger.warning(
@@ -636,10 +648,10 @@ def parse_spec(raw: dict[str, typing.Any], source: str | None = None) -> OpenAPI
                         'so the upstream will refuse its calls',
                         method.upper(),
                         path,
-                        body.unsendable_reason,
+                        body.info.reason,
                     )
-                elif body.info is None:
-                    unsendable_body_counts[body.unsendable_reason] += 1
+                elif isinstance(body.info, UnsendableRequestBodyInfo):
+                    unsendable_body_counts[body.info.reason] += 1
                 request_body_info = body.info
                 parameters.extend(body.parameters)
                 unsendable_parameter_names.extend(name for name, _ in body.unsendable_fields)
@@ -977,14 +989,12 @@ _REQUEST_BODY_MEDIA_FAMILIES = (
 class _ParsedRequestBody:
     """What ``_parse_request_body`` made of one operation's request body.
 
-    ``info`` is ``None`` when no declared media type can be sent, which ``unsendable_reason`` then names.
+    ``info`` is the body as the gateway sends it, or why it cannot when no declared media type can be sent.
     ``unsendable_fields`` are the optional properties left out, each with the style the gateway cannot send.
     """
 
-    required: bool
-    info: RequestBodyInfo | None = None
+    info: RequestBodyInfo | UnsendableRequestBodyInfo
     parameters: list[ParameterInfo] = dataclasses.field(default_factory=list)
-    unsendable_reason: str = ''
     unsendable_fields: list[tuple[str, str]] = dataclasses.field(default_factory=list)
 
 
@@ -1031,7 +1041,7 @@ def _parse_request_body(
         for media_type, media, schema in schemas:
             if _declares_object_properties(schema):
                 parsed = _per_property_request_body(family, media_type, media, schema, defs, required)
-                if parsed.info is not None:
+                if isinstance(parsed.info, RequestBodyInfo):
                     return parsed
                 # A required property it cannot send rules this media type out, and the next one is tried.
                 unsendable = unsendable or parsed
@@ -1043,7 +1053,7 @@ def _parse_request_body(
     if unsendable is not None:
         return unsendable
     declared = ', '.join(content) or 'no media type'
-    return _ParsedRequestBody(required=required, unsendable_reason=declared)
+    return _ParsedRequestBody(info=UnsendableRequestBodyInfo(reason=declared, required=required))
 
 
 def _per_property_request_body(
@@ -1073,19 +1083,12 @@ def _per_property_request_body(
         if parameter.declared_style is None or parameter.declared_style in family.field_styles:
             parameters.append(parameter)
         elif parameter.required:
-            return _ParsedRequestBody(
-                required=required,
-                unsendable_reason=f'{media_type} property {property_name} in style {parameter.declared_style}',
-            )
+            reason = f'{media_type} property {property_name} in style {parameter.declared_style}'
+            return _ParsedRequestBody(info=UnsendableRequestBodyInfo(reason=reason, required=required))
         else:
             unsendable_fields.append((property_name, parameter.declared_style))
     info = RequestBodyInfo(media_type=media_type, encoding=family.encoding, layout='per_property', required=required)
-    return _ParsedRequestBody(
-        required=required,
-        info=info,
-        parameters=parameters,
-        unsendable_fields=unsendable_fields,
-    )
+    return _ParsedRequestBody(info=info, parameters=parameters, unsendable_fields=unsendable_fields)
 
 
 def _single_parameter_request_body(
@@ -1102,9 +1105,8 @@ def _single_parameter_request_body(
     name = next((name for name in _REQUEST_BODY_PARAMETER_NAMES if name not in taken), None)
     if name is None:
         names = ' and '.join(_REQUEST_BODY_PARAMETER_NAMES)
-        return _ParsedRequestBody(
-            required=required, unsendable_reason=f'{media_type}, whose parameter names {names} are taken'
-        )
+        reason = f'{media_type}, whose parameter names {names} are taken'
+        return _ParsedRequestBody(info=UnsendableRequestBodyInfo(reason=reason, required=required))
     parameter = ParameterInfo(
         name=name,
         location='body',
@@ -1115,7 +1117,7 @@ def _single_parameter_request_body(
     info = RequestBodyInfo(
         media_type=media_type, encoding=family.encoding, layout='single_parameter', required=required, parameter=name
     )
-    return _ParsedRequestBody(required=required, info=info, parameters=[parameter])
+    return _ParsedRequestBody(info=info, parameters=[parameter])
 
 
 def _identifier(name: str) -> str:

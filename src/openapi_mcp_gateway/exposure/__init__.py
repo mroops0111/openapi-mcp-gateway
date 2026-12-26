@@ -18,7 +18,9 @@ from ._request_body import (
     RequestBodyError,
     RequestBodyLayout,
     RequestBodyPlan,
+    SendableRequestBodyPlan,
     SingleParameterRequestBodyLayout,
+    UnsendableRequestBodyPlan,
 )
 from ._semantic import SemanticSearchOptions, build_embedder, embeddings_available
 from ._shaping import shape_operation
@@ -71,10 +73,12 @@ __all__ = [
     'RequestBodyPlan',
     'ResourceGenerator',
     'SemanticSearchOptions',
+    'SendableRequestBodyPlan',
     'SingleParameterRequestBodyLayout',
     'StyleSerializer',
     'ToolGenerator',
     'UndeclaredStyleSerializer',
+    'UnsendableRequestBodyPlan',
     'UpstreamBinaryBody',
     'UpstreamConnection',
     'UpstreamHttpClient',
